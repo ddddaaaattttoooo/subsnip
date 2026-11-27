@@ -1,4 +1,4 @@
-import exact, retag
+import subsnip as exact, retag
 
 t = lambda **k: {"track": "x", "artists": [], "channel": "", "duration": 100, **k}
 assert exact.is_match(t(track="feelz", artists=["Lil Peep"]), "Lil Peep", "feelz", 101)

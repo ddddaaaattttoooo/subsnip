@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""exact: Spotify playlist (Exportify CSV) -> 1:1 official 320k MP3s with Spotify tags, cover and lyrics.
+"""subsnip: Spotify playlist (Exportify CSV) -> 1:1 official 320k MP3s with Spotify tags, cover and lyrics.
 
 Matching, strictest first. Every hit must be an official release (YouTube Music
 track metadata) within MAX_DIFF seconds of the Spotify length:
@@ -8,10 +8,8 @@ track metadata) within MAX_DIFF seconds of the Spotify length:
   3. the artist's own SoundCloud upload, same length
 No match -> failed.txt. Never fan uploads, never a "close enough" version.
 
-Usage: exact playlist.csv [out_dir] [--cookies-from-browser BROWSER[:PROFILE]] [--workers N]
-       (CSV from exportify.net; default out ~/Music/<csv name>)
 Re-run safe: songs already downloaded are skipped. Writes <csv name>.m3u8 in playlist order.
-skip.txt in out_dir: songs to never download (see retag.load_skip).
+skip.txt in the music folder: songs to never download (see retag.load_skip).
 """
 import argparse, csv, os, re, sys, tempfile, threading, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -138,20 +136,53 @@ def write_m3u(path, rows, out, skip):
                 f.write(f"#EXTINF:{int(row['Duration (ms)']) // 1000},{', '.join(artists)} - {title}\n{name}\n")
 
 
+HELP = """\
+subsnip: your Spotify playlist as the exact same songs, in 320k MP3.
+
+commands:
+  download CSV [FOLDER]   download the playlist (skips songs you already have)
+  check CSV [FOLDER]      compare tags and covers with Spotify, change nothing
+  retag CSV [FOLDER]      rewrite tags, cover and lyrics (audio untouched)
+
+CSV:     your playlist, exported at https://exportify.net
+FOLDER:  where the music goes (default ~/Music/<csv name>)
+
+examples:
+  subsnip download ~/Downloads/my_playlist.csv
+  subsnip download my_playlist.csv ~/Music/walkman --cookies-from-browser firefox
+  subsnip check my_playlist.csv
+
+Run "subsnip download -h" for download options.
+Songs it can't match exactly go to FOLDER/failed.txt. Never a fake or a fan upload.
+"""
+
+
 def main():
-    p = argparse.ArgumentParser(prog="exact", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("csv", help="playlist CSV from exportify.net")
-    p.add_argument("out", nargs="?", help="music folder (default ~/Music/<csv name>)")
-    p.add_argument("--cookies-from-browser", metavar="BROWSER[:PROFILE]",
+    p = argparse.ArgumentParser(prog="subsnip", usage="subsnip {download,check,retag} CSV [FOLDER]",
+                                description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter, add_help=False)
+    p.add_argument("-h", "--help", action="help", help=argparse.SUPPRESS)
+    sub = p.add_subparsers(dest="cmd", metavar="")
+    cmds = {}
+    for name, text in [("download", "download the playlist"), ("check", "compare tags and covers with Spotify"),
+                       ("retag", "rewrite tags, cover and lyrics")]:
+        c = cmds[name] = sub.add_parser(name, help=text, description=text)
+        c.add_argument("csv", help="playlist CSV from exportify.net")
+        c.add_argument("folder", nargs="?", help="music folder (default ~/Music/<csv name>)")
+    d = cmds["download"]
+    d.add_argument("--cookies-from-browser", metavar="BROWSER[:PROFILE]",
                    help="YouTube login for age-restricted songs and Premium audio, e.g. firefox or chromium:~/.config/x/Default")
-    p.add_argument("--workers", type=int, default=3, help="songs downloaded at once (default 3; more hits YouTube rate limits sooner)")
+    d.add_argument("--workers", type=int, default=3, help="songs downloaded at once (default 3; more hits YouTube rate limits sooner)")
     a = p.parse_args()
+    if not a.cmd:
+        sys.exit(HELP)
+    out = a.folder or retag.default_dir(a.csv)
+    if a.cmd != "download":
+        return retag.run(a.csv, out, a.cmd == "check")
     if a.cookies_from_browser:
         browser, _, profile = a.cookies_from_browser.partition(":")
         BASE["cookiesfrombrowser"] = (browser, os.path.expanduser(profile) or None, None, None)
     csv_path = a.csv
     stem = os.path.splitext(os.path.basename(csv_path))[0]
-    out = a.out or os.path.expanduser(f"~/Music/{stem}")
     os.makedirs(out, exist_ok=True)
     rows = [r for r in csv.DictReader(open(csv_path, encoding="utf-8-sig")) if all(retag.row_info(r))]
     covers = tempfile.mkdtemp()  # shared Spotify cover cache, separate from per-thread audio dirs

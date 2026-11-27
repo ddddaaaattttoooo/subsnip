@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Rewrite tags + cover of downloaded MP3s from the Exportify CSV and Spotify's own album art.
 
-Usage: python3 retag.py playlist.csv [mp3_dir]     (default ~/Music/<csv name>, same as exact)
-       python3 retag.py --check playlist.csv [mp3_dir]   verify only, changes nothing
+Used by `subsnip retag` and `subsnip check`.
 """
 import csv, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from mutagen.id3 import ID3, SYLT, TCON, TPUB, TSRC, TXXX, USLT
@@ -140,12 +139,12 @@ def check(row, path, tmpdir):
     return bad
 
 
-def main():
-    checking = sys.argv[1] == "--check"
-    if checking:
-        sys.argv.pop(1)
-    csv_path = sys.argv[1]
-    d = sys.argv[2] if len(sys.argv) > 2 else os.path.expanduser(f"~/Music/{os.path.splitext(os.path.basename(csv_path))[0]}")
+def default_dir(csv_path):
+    return os.path.expanduser(f"~/Music/{os.path.splitext(os.path.basename(csv_path))[0]}")
+
+
+def run(csv_path, d, checking):
+    """Retag (or with checking, only verify) every downloaded song of the CSV in folder d."""
     done = 0
     skip = load_skip(d)
     with tempfile.TemporaryDirectory() as tmp:
@@ -175,4 +174,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    checking = sys.argv[1] == "--check"
+    if checking:
+        sys.argv.pop(1)
+    run(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else default_dir(sys.argv[1]), checking)
