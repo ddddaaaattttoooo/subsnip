@@ -4,7 +4,7 @@
 
 Put your playlists on an MP3 player the right way: the official recordings, with proper names, album info, cover art and synced lyrics.
 
-Made for people who still listen on a Walkman, iPod, Rockbox player or any other offline music player. Inspired by [spotDL](https://github.com/spotDL/spotify-downloader), but strict: if subsnip can't confirm a song is the official release, it skips it and tells you, instead of grabbing a fan upload, a sped-up edit or a live version.
+Made for anyone who listens on an MP3 player or any other offline music player. Inspired by [spotDL](https://github.com/spotDL/spotify-downloader), but strict: if subsnip can't confirm a song is the official release, it skips it and tells you, instead of grabbing a fan upload, a sped-up edit or a live version.
 
 ```
 $ subsnip download ~/Downloads/my_playlist.csv
@@ -95,7 +95,7 @@ Music goes to `~/Music/my_playlist` (named after the CSV). Pick another folder b
 └── skip.txt        your own list of songs to skip (optional)
 ```
 
-Copy the folder to your player. Walkman and Rockbox read the `.lrc` files; iPods show the embedded lyrics.
+Copy the folder to your player. Players with synced lyrics read the `.lrc` files; others show the lyrics embedded in the MP3.
 
 ### Skipping songs
 

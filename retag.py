@@ -85,8 +85,8 @@ def lrc_lines(synced):
 
 
 def add_lyrics(row, path):
-    """ISRC/label/genre/explicit tags, plain lyrics (stock iPod), embedded synced lyrics (SYLT)
-    and a synced .lrc next to the MP3 (Walkman, Rockbox)."""
+    """ISRC/label/genre/explicit tags, plain lyrics (players without synced lyrics),
+    embedded synced lyrics (SYLT) and a synced .lrc next to the MP3 (most players with synced lyrics)."""
     synced, plain = lyrics(row)
     tags = ID3(path)
     for frame, value in [(TSRC, row.get("ISRC")), (TPUB, row.get("Record Label")), (TCON, row.get("Genres"))]:

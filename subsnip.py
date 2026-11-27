@@ -151,7 +151,7 @@ FOLDER:  where the music goes (default ~/Music/<csv name>)
 
 examples:
   subsnip download ~/Downloads/my_playlist.csv
-  subsnip download my_playlist.csv ~/Music/walkman --cookies-from-browser firefox
+  subsnip download my_playlist.csv ~/Music/player --cookies-from-browser firefox
   subsnip check my_playlist.csv
 
 Run "subsnip download -h" for download options.
