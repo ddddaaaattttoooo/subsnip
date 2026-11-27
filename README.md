@@ -74,6 +74,7 @@ Music goes to `~/Music/my_playlist` (named after the CSV). Pick another folder b
 | `subsnip check CSV [FOLDER]` | Compare every song's tags and cover with the playlist; changes nothing |
 | `subsnip retag CSV [FOLDER]` | Rewrite tags, cover and lyrics; audio untouched |
 | `subsnip -h` | Help |
+| `subsnip -V` | Version |
 
 ### Download options
 

@@ -11,13 +11,14 @@ No match -> failed.txt. Never fan uploads, never a "close enough" version.
 Re-run safe: songs already downloaded are skipped. Writes <csv name>.m3u8 in playlist order.
 skip.txt in the music folder: songs to never download (see retag.load_skip).
 """
-import argparse, csv, os, re, sys, tempfile, threading, urllib.parse
+import argparse, csv, os, re, shutil, sys, tempfile, threading, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the system package is too old
     sys.path.insert(0, os.environ["YTDLP_PATH"])
 import yt_dlp
 import retag
 
+__version__ = "1.0.0"
 BITRATE = "320"  # kbps, max MP3 bitrate, ~140 MB per hour of music
 MAX_DIFF = 3  # seconds allowed between Spotify and YouTube Music length
 CANDIDATES = 5
@@ -136,6 +137,7 @@ def write_m3u(path, rows, out, skip):
                 f.write(f"#EXTINF:{int(row['Duration (ms)']) // 1000},{', '.join(artists)} - {title}\n{name}\n")
 
 
+REQUIRED = {"Track URI", "Track Name", "Album Name", "Artist Name(s)", "Release Date", "Duration (ms)"}
 HELP = """\
 subsnip: your Spotify playlist as the exact same songs, in 320k MP3.
 
@@ -163,6 +165,7 @@ def main():
     p = argparse.ArgumentParser(prog="subsnip", usage="subsnip {download,check,retag} CSV [FOLDER]",
                                 description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter, add_help=False)
     p.add_argument("-h", "--help", action="help", help=argparse.SUPPRESS)
+    p.add_argument("-V", "--version", action="version", version=f"subsnip {__version__}", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd", metavar="")
     cmds = {}
     for name, text in [("download", "download the playlist"), ("check", "compare tags and covers with Spotify"),
@@ -172,11 +175,20 @@ def main():
         c.add_argument("folder", nargs="?", help="music folder (default ~/Music/<csv name>)")
     d = cmds["download"]
     d.add_argument("--cookies-from-browser", metavar="BROWSER[:PROFILE]",
-                   help="YouTube login for age-restricted songs and Premium audio, e.g. firefox or chromium:~/.config/x/Default")
+                   help="use your YouTube login from a browser (for age-restricted songs), e.g. firefox or chromium:~/.config/chromium/Default")
     d.add_argument("--workers", type=int, default=3, help="songs downloaded at once (default 3; more hits YouTube rate limits sooner)")
     a = p.parse_args()
     if not a.cmd:
         sys.exit(HELP)
+    if not os.path.isfile(a.csv):
+        sys.exit(f"subsnip: no such file: {a.csv}")
+    with open(a.csv, encoding="utf-8-sig") as f:
+        missing = REQUIRED - set(next(csv.reader(f), []))
+    if missing:
+        sys.exit(f"subsnip: {a.csv} is not an Exportify CSV (missing: {', '.join(sorted(missing))}). Export it at https://exportify.net")
+    for tool in ["ffmpeg", "ffprobe"] + (["node"] if a.cmd == "download" else []):
+        if not shutil.which(tool):
+            sys.exit(f"subsnip: {tool} not found. Install it first (see README, Requirements)")
     out = a.folder or retag.default_dir(a.csv)
     if a.cmd != "download":
         return retag.run(a.csv, out, a.cmd == "check")

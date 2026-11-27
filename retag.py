@@ -50,7 +50,7 @@ def lyrics(row):
     title, artists = row_info(row)
     q = urllib.parse.urlencode({"artist_name": artists[0], "track_name": title, "album_name": row["Album Name"].strip(),
                                 "duration": round(int(row["Duration (ms)"]) / 1000)})
-    req = urllib.request.Request(f"https://lrclib.net/api/get?{q}", headers={"User-Agent": "playlist-retag/1.0"})
+    req = urllib.request.Request(f"https://lrclib.net/api/get?{q}", headers={"User-Agent": "subsnip/1.0 (https://github.com/ddddaaaattttoooo/subsnip)"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             d = json.load(r)
@@ -68,7 +68,7 @@ def norm(s):
 def search_lyrics(artist, title, seconds):
     """Looser LRCLIB search for when titles differ ("feat." etc); same artist, title and length within 3 s."""
     q = urllib.parse.urlencode({"q": f"{artist} {title}"})
-    req = urllib.request.Request(f"https://lrclib.net/api/search?{q}", headers={"User-Agent": "playlist-retag/1.0"})
+    req = urllib.request.Request(f"https://lrclib.net/api/search?{q}", headers={"User-Agent": "subsnip/1.0 (https://github.com/ddddaaaattttoooo/subsnip)"})
     with urllib.request.urlopen(req, timeout=20) as r:
         hits = json.load(r)
     a, t = norm(artist), norm(re.sub(r"\(.*?\)|\[.*?\]| - .*", "", title))
