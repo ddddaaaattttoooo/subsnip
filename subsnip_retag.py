@@ -105,8 +105,9 @@ def add_lyrics(row, path):
     return bool(synced), bool(plain or synced)
 
 
-def tag(row, src, dest, tmpdir):
-    """Write src audio to dest with Spotify tags and album cover (src may equal dest)."""
+def tag(row, src, dest, tmpdir, track=None):
+    """Write src audio to dest with Spotify tags and album cover (src may equal dest).
+    track: "n/total", the song's place in the playlist, so players that ignore .m3u8 still play in order."""
     title, artists = row_info(row)
     art = cover(row["Track URI"], tmpdir)
     out = dest + ".tmp.mp3"
@@ -116,6 +117,7 @@ def tag(row, src, dest, tmpdir):
         "-metadata", f"title={title}", "-metadata", f"artist={', '.join(artists)}",
         "-metadata", f"album_artist={artists[0]}", "-metadata", f"album={row['Album Name'].strip()}",
         "-metadata", f"date={row['Release Date'][:4]}",
+        *(["-metadata", f"track={track}"] if track else []),
         "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)",
         out,
     ], check=True)
@@ -145,24 +147,24 @@ def default_dir(csv_path):
 
 def run(csv_path, d, checking):
     """Retag (or with checking, only verify) every downloaded song of the CSV in folder d."""
-    done = 0
+    done, seen = 0, set()
     skip = load_skip(d)
+    rows = [r for r in csv.DictReader(open(csv_path, encoding="utf-8-sig")) if all(row_info(r))]
     with tempfile.TemporaryDirectory() as tmp:
-        for row in csv.DictReader(open(csv_path, encoding="utf-8-sig")):
+        for i, row in enumerate(rows, 1):
             title, artists = row_info(row)
-            if not title or not artists:
-                continue
             if f"{artists[0]} - {title}" in skip:
                 continue
             p = os.path.join(d, safe(f"{artists[0]} - {title}") + ".mp3")
-            if not os.path.exists(p):
+            if not os.path.exists(p) or p in seen:  # playlist duplicates keep their first position
                 continue
+            seen.add(p)
             try:
                 if checking:
                     for b in check(row, p, tmp):
                         print(f"BAD {os.path.basename(p)}: {b}", flush=True)
                 else:
-                    synced, any_ = tag(row, p, p, tmp)
+                    synced, any_ = tag(row, p, p, tmp, f"{i}/{len(rows)}")
                     if not any_:
                         print(f"no lyrics: {os.path.basename(p)}", flush=True)
                     elif not synced:

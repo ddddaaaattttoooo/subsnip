@@ -18,3 +18,11 @@ assert exact.title_hint("feelz", "feelz") and exact.title_hint("Nightmare", "Nig
 assert exact.title_hint("ШКОЛЬНИК", "ШКОЛЬНИК (feat. Молодой Платон)")
 assert not exact.title_hint("ghost girl", "feelz") and not exact.title_hint(None, "feelz") and not exact.title_hint("x", "?????")
 print("ok hint")
+d = tempfile.mkdtemp()
+for f in ["A - x.mp3", "A - x.lrc", "Old - y.mp3", "Old - y.lrc", "Mine - z.mp3", "notes.txt"]:
+    open(os.path.join(d, f), "w").close()
+rows = [{"Track Name": "x", "Artist Name(s)": "A"}, {"Track Name": "z", "Artist Name(s)": "W"}]
+assert exact.clean(rows, d, {"W - z": "Mine - z"}) == ["Old - y.mp3"]          # own replacement file is kept
+assert sorted(os.listdir(os.path.join(d, "removed"))) == ["Old - y.lrc", "Old - y.mp3"]
+assert sorted(os.listdir(d)) == ["A - x.lrc", "A - x.mp3", "Mine - z.mp3", "notes.txt", "removed"]
+print("ok clean")

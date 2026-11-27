@@ -107,7 +107,7 @@ def worker_ytdl():
     return _local
 
 
-def song(row, dest, covers, label):
+def song(row, dest, covers, label, track):
     """Download one row to dest. Returns None on success, else the failed.txt line."""
     title, artists = retag.row_info(row)
     seconds = int(row["Duration (ms)"]) / 1000
@@ -125,7 +125,7 @@ def song(row, dest, covers, label):
         stop_if_rate_limited(e)
         print(f"{label}  error: {e}", flush=True)
         return fail
-    retag.tag(row, os.path.join(yt.tmp, "a.mp3"), dest, covers)  # Spotify tags + cover + lyrics
+    retag.tag(row, os.path.join(yt.tmp, "a.mp3"), dest, covers, track)  # Spotify tags + cover + lyrics
     bad = retag.check(row, dest, covers)
     print(f"{label}  ok" if not bad else f"{label}  CHECK FAILED: {'; '.join(bad)}", flush=True)
     return None
@@ -156,6 +156,7 @@ commands:
   download CSV [FOLDER]   download the playlist (skips songs you already have)
   check CSV [FOLDER]      compare tags and covers with the playlist, change nothing
   retag CSV [FOLDER]      rewrite tags, cover and lyrics (audio untouched)
+  clean CSV [FOLDER]      move songs no longer in the playlist to FOLDER/removed
 
 CSV:     your playlist, exported at https://exportify.net
 FOLDER:  where the music goes (default ~/Music/<csv name>)
@@ -172,15 +173,31 @@ made by ddddaaaattttoooo
 """
 
 
+def clean(rows, out, skip):
+    """Move songs that are no longer in the playlist (and their .lrc) to out/removed. Returns the moved names."""
+    keep = {safe(skip.get(n) or n) + ".mp3" for n in (f"{a[0]} - {t}" for t, a in map(retag.row_info, rows))
+            if not (n in skip and not skip[n])}
+    gone = sorted(f for f in os.listdir(out) if f.lower().endswith(".mp3") and f not in keep)
+    if gone:
+        os.makedirs(os.path.join(out, "removed"), exist_ok=True)
+    for f in gone:
+        for ext in (".mp3", ".lrc"):
+            src = os.path.join(out, os.path.splitext(f)[0] + ext)
+            if os.path.exists(src):
+                os.replace(src, os.path.join(out, "removed", os.path.basename(src)))
+    return gone
+
+
 def main():
-    p = argparse.ArgumentParser(prog="subsnip", usage="subsnip {download,check,retag} CSV [FOLDER]",
+    p = argparse.ArgumentParser(prog="subsnip", usage="subsnip {download,check,retag,clean} CSV [FOLDER]",
                                 description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter, add_help=False)
     p.add_argument("-h", "--help", action="help", help=argparse.SUPPRESS)
     p.add_argument("-V", "--version", action="version", version=f"subsnip {__version__}", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd", metavar="")
     cmds = {}
     for name, text in [("download", "download the playlist"), ("check", "compare tags and covers with the playlist"),
-                       ("retag", "rewrite tags, cover and lyrics")]:
+                       ("retag", "rewrite tags, cover and lyrics"),
+                       ("clean", "move songs no longer in the playlist to FOLDER/removed")]:
         c = cmds[name] = sub.add_parser(name, help=text, description=text)
         c.add_argument("csv", help="playlist CSV from exportify.net")
         c.add_argument("folder", nargs="?", help="music folder (default ~/Music/<csv name>)")
@@ -199,6 +216,12 @@ def main():
         if not shutil.which(tool):
             sys.exit(f"subsnip: {tool} not found. Install it first (see README, Requirements)")
     out = a.folder or retag.default_dir(a.csv)
+    if a.cmd == "clean":
+        rows = [r for r in csv.DictReader(open(a.csv, encoding="utf-8-sig")) if all(retag.row_info(r))]
+        gone = clean(rows, out, retag.load_skip(out)) if os.path.isdir(out) else []
+        for f in gone:
+            print(f"removed: {f}")
+        return print(f"{len(gone)} moved to {os.path.join(out, 'removed')}" if gone else "nothing to clean")
     if a.cmd != "download":
         return retag.run(a.csv, out, a.cmd == "check")
     csv_path = a.csv
@@ -215,11 +238,11 @@ def main():
             continue
         if not os.path.exists(dest) and dest not in seen:  # skip done songs and playlist duplicates
             seen.add(dest)
-            todo.append((row, dest, f"[{i}/{len(rows)}] {artists[0]} - {title}"))
+            todo.append((row, dest, f"[{i}/{len(rows)}] {artists[0]} - {title}", f"{i}/{len(rows)}"))
     print(f"{len(rows) - len(todo)} already downloaded, {len(todo)} to go", flush=True)
     failed, limited = [], False
     with ThreadPoolExecutor(a.workers) as pool:
-        futures = [pool.submit(song, row, dest, covers, label) for row, dest, label in todo]
+        futures = [pool.submit(song, row, dest, covers, label, track) for row, dest, label, track in todo]
         for fut in futures:
             try:
                 if (r := fut.result()):

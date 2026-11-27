@@ -94,6 +94,8 @@ subsnip [operation] [CSV] [FOLDER]
   - Usage: `subsnip check my_playlist.csv`
 - `retag`: rewrites tags, cover and lyrics. The audio is untouched.
   - Usage: `subsnip retag my_playlist.csv`
+- `clean`: moves songs you removed from the playlist (and their lyrics) to `FOLDER/removed`.
+  - Usage: `subsnip clean my_playlist.csv`
 
 ### Output
 
@@ -131,7 +133,7 @@ Every match must be an official release by the right artist, within 3 seconds of
 
 ### Metadata and lyrics
 
-Title, all artists, album, album artist, year, ISRC, label, genre, explicit flag and the 640×640 album cover. Lyrics come from [LRCLIB](https://lrclib.net) as a synced `.lrc` file plus lyrics embedded in the MP3. Every song is checked right after download.
+Title, all artists, album, album artist, year, track number (the song's place in your playlist, so players that ignore `.m3u8` files still play in order), ISRC, label, genre, explicit flag and the 640×640 album cover. Lyrics come from [LRCLIB](https://lrclib.net) as a synced `.lrc` file plus lyrics embedded in the MP3. Every song is checked right after download.
 
 ### Audio Quality
 
