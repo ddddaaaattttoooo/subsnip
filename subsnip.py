@@ -11,7 +11,7 @@ No match -> failed.txt. Never fan uploads, never a "close enough" version.
 Re-run safe: songs already downloaded are skipped. Writes <csv name>.m3u8 in playlist order.
 skip.txt in the music folder: songs to never download (see retag.load_skip).
 """
-import argparse, csv, os, re, shutil, sys, tempfile, threading, urllib.parse
+import argparse, csv, json, os, re, shutil, sys, tempfile, threading, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the system package is too old
     sys.path.insert(0, os.environ["YTDLP_PATH"])
@@ -22,7 +22,8 @@ __version__ = "1.0.0"
 BITRATE = "320"  # kbps, max MP3 bitrate, ~140 MB per hour of music
 MAX_DIFF = 3  # seconds allowed between Spotify and YouTube Music length
 CANDIDATES = 5
-BASE = {"quiet": True, "no_warnings": True, "noprogress": True, "js_runtimes": {"node": {}}}
+BASE = {"quiet": True, "no_warnings": True, "noprogress": True, "js_runtimes": {"node": {}},
+        **json.loads(os.environ.get("SUBSNIP_YTDLP_OPTS") or "{}")}  # extra yt-dlp options as JSON
 
 
 class RateLimited(Exception):
@@ -88,7 +89,7 @@ _local = threading.local()
 
 
 def worker_ytdl():
-    """One search + one downloader per thread (YoutubeDL is not thread-safe; reading the login per song is slow)."""
+    """One search + one downloader per thread (YoutubeDL is not thread-safe; setting one up per song is slow)."""
     if not hasattr(_local, "fetch"):
         _local.tmp = tempfile.mkdtemp()
         _local.search = yt_dlp.YoutubeDL({**BASE, "extract_flat": True, "playlistend": CANDIDATES})
@@ -151,7 +152,7 @@ FOLDER:  where the music goes (default ~/Music/<csv name>)
 
 examples:
   subsnip download ~/Downloads/my_playlist.csv
-  subsnip download my_playlist.csv ~/Music/player --cookies-from-browser firefox
+  subsnip download my_playlist.csv ~/Music/player
   subsnip check my_playlist.csv
 
 Run "subsnip download -h" for download options.
@@ -174,8 +175,6 @@ def main():
         c.add_argument("csv", help="playlist CSV from exportify.net")
         c.add_argument("folder", nargs="?", help="music folder (default ~/Music/<csv name>)")
     d = cmds["download"]
-    d.add_argument("--cookies-from-browser", metavar="BROWSER[:PROFILE]",
-                   help="use your YouTube login from a browser (for age-restricted songs), e.g. firefox or chromium:~/.config/chromium/Default")
     d.add_argument("--workers", type=int, default=3, help="songs downloaded at once (default 3; more hits YouTube rate limits sooner)")
     a = p.parse_args()
     if not a.cmd:
@@ -192,9 +191,6 @@ def main():
     out = a.folder or retag.default_dir(a.csv)
     if a.cmd != "download":
         return retag.run(a.csv, out, a.cmd == "check")
-    if a.cookies_from_browser:
-        browser, _, profile = a.cookies_from_browser.partition(":")
-        BASE["cookiesfrombrowser"] = (browser, os.path.expanduser(profile) or None, None, None)
     csv_path = a.csv
     stem = os.path.splitext(os.path.basename(csv_path))[0]
     os.makedirs(out, exist_ok=True)
