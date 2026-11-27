@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.png" width="128" alt="subsnip logo"></p>
+<p align="center"><img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/logo.png" width="128" alt="subsnip logo"></p>
 
 <h1 align="center">subsnip</h1>
 
@@ -8,6 +8,7 @@ Your playlists on any MP3 player: the official recordings, with proper names, al
 
 <p align="center">
 <a href="https://gitlab.com/ddddaaaattttoooo/subsnip/-/pipelines"><img src="https://gitlab.com/ddddaaaattttoooo/subsnip/badges/main/pipeline.svg" alt="tests"></a>
+<a href="https://pypi.org/project/subsnip/"><img src="https://img.shields.io/pypi/v/subsnip" alt="PyPI"></a>
 <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 <img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python 3.8+">
 <img src="https://img.shields.io/badge/audio-320k%20MP3-blue" alt="320k MP3">
@@ -42,11 +43,11 @@ subsnip needs **Python 3.8+**, **FFmpeg** and **Node.js**.
 ### Python (recommended)
 
 ```sh
-pip install git+https://gitlab.com/ddddaaaattttoooo/subsnip
+pip install subsnip
 subsnip -h
 ```
 
-Update with the same command plus `-U`. If `subsnip` isn't found afterwards, use `python3 -m subsnip` (Windows: `python -m subsnip`), or add pip's scripts folder to your `PATH`.
+Update with `pip install -U subsnip`. If pip says "externally-managed-environment" (many Linux distros), use `pipx install subsnip` instead. If `subsnip` isn't found afterwards, use `python3 -m subsnip` (Windows: `python -m subsnip`), or add pip's scripts folder to your `PATH`.
 
 **Other options**
 
