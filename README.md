@@ -66,6 +66,10 @@ Other Artist - Other Song = My Artist - My Version
 
 Spotify's public page only shows the first 100 songs of a playlist, and the API needs a developer key. Exportify gives the full list, ISRCs, genres and labels in one file.
 
+## Credits
+
+Made by [ddddaaaattttoooo](https://github.com/ddddaaaattttoooo).
+
 ## Note
 
 Downloads audio from YouTube Music and SoundCloud. Only download music you have the right to, and respect those sites' terms. subsnip never touches Spotify audio.
