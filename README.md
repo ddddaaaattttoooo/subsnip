@@ -2,9 +2,20 @@
 
 <h1 align="center">subsnip</h1>
 
-Put your playlists on an MP3 player the right way: the official recordings, with proper names, album info, cover art and synced lyrics.
+<p align="center">
+Your playlists on any MP3 player: the official recordings, with proper names, album info, cover art and synced lyrics.
+</p>
 
-Made for anyone who listens on an MP3 player or any other offline music player. Inspired by [spotDL](https://github.com/spotDL/spotify-downloader), but strict: if subsnip can't confirm a song is the official release, it skips it and tells you, instead of grabbing a fan upload, a sped-up edit or a live version.
+<p align="center">
+<img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
+<img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python 3.8+">
+<img src="https://img.shields.io/badge/audio-320k%20MP3-blue" alt="320k MP3">
+<img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue" alt="Linux, macOS, Windows">
+</p>
+
+> Inspired by [spotDL](https://github.com/spotDL/spotify-downloader), but strict: if subsnip can't confirm a song is the official release, it skips it instead of guessing.
+
+---
 
 ```
 $ subsnip download ~/Downloads/my_playlist.csv
@@ -16,35 +27,16 @@ $ subsnip download ~/Downloads/my_playlist.csv
 done
 ```
 
-## Features
+---
 
-- **The right recording.** Songs are matched by ISRC (the code that identifies one exact recording), then by artist, title and length.
-- **Official sources only.** A match must be an official YouTube Music release by the right artist, within 3 seconds of the playlist's length. Fallback: the artist's own SoundCloud upload. Works with artists written in other alphabets (Cyrillic and more).
-- **Complete tags.** Title, all artists, album, album artist, year, ISRC, label, genre, explicit flag, and the 640×640 album cover.
-- **Lyrics.** A synced `.lrc` file next to each song, plus lyrics embedded in the MP3, from [LRCLIB](https://lrclib.net).
-- **Verified.** Every song's tags and cover are checked right after download. `subsnip check` rechecks a whole folder any time.
-- **One quality.** 320 kbps MP3 for everything, about 140 MB per hour of music.
-- **Re-run safe.** Songs you already have are skipped, so running it again only adds what's new.
-- **Playlist file.** Writes a `.m3u8` in your playlist's order.
+## Installation
 
-## Requirements
+subsnip needs **Python 3.8+**, **FFmpeg** and **Node.js**.
 
-| | Linux | macOS | Windows |
-|---|---|---|---|
-| Python 3.8+ | package manager | [python.org](https://www.python.org/downloads/) or `brew install python` | [python.org](https://www.python.org/downloads/) (tick "Add to PATH") |
-| ffmpeg | package manager | `brew install ffmpeg` | `winget install Gyan.FFmpeg` |
-| Node.js | package manager | `brew install node` | `winget install OpenJS.NodeJS` |
-
-Then install the Python packages:
+### Python
 
 ```sh
-pip install -r requirements.txt
-```
-
-## Install
-
-```sh
-git clone https://github.com/ddddaaaattttoooo/subsnip
+git clone https://gitlab.com/ddddaaaattttoooo/subsnip
 cd subsnip
 pip install -r requirements.txt
 python3 subsnip.py -h
@@ -52,37 +44,50 @@ python3 subsnip.py -h
 
 On Windows use `python` instead of `python3`.
 
-Optional, Linux and macOS: run it as just `subsnip`:
+**Other options**
 
-```sh
-chmod +x subsnip.py
-ln -s "$PWD/subsnip.py" ~/.local/bin/subsnip
-```
+- Run it as just `subsnip` (Linux / macOS):
+  ```sh
+  chmod +x subsnip.py
+  ln -s "$PWD/subsnip.py" ~/.local/bin/subsnip
+  ```
+- Update: `git pull && pip install -U -r requirements.txt`
+
+### Installing FFmpeg
+
+FFmpeg converts and tags the audio.
+
+- Windows: `winget install Gyan.FFmpeg`
+- macOS: `brew install ffmpeg`
+- Linux: your package manager, e.g. `sudo apt install ffmpeg`
+
+### Installing Node.js
+
+yt-dlp uses Node.js to read YouTube pages.
+
+- Windows: `winget install OpenJS.NodeJS`
+- macOS: `brew install node`
+- Linux: your package manager, e.g. `sudo apt install nodejs`
 
 ## Usage
 
-1. Export your playlist as CSV with [Exportify](https://exportify.net).
-2. Download it:
+Export your playlist as CSV with [Exportify](https://exportify.net), then:
 
 ```sh
-subsnip download ~/Downloads/my_playlist.csv
+subsnip [operation] [CSV] [FOLDER]
 ```
 
-Music goes to `~/Music/my_playlist` (named after the CSV). Pick another folder by adding it at the end.
+`FOLDER` defaults to `~/Music/<csv name>`. Run `subsnip -h` for help and `subsnip -V` for the version.
 
-| Command | What it does |
-|---|---|
-| `subsnip download CSV [FOLDER]` | Download the playlist, skipping songs you already have |
-| `subsnip check CSV [FOLDER]` | Compare every song's tags and cover with the playlist; changes nothing |
-| `subsnip retag CSV [FOLDER]` | Rewrite tags, cover and lyrics; audio untouched |
-| `subsnip -h` | Help |
-| `subsnip -V` | Version |
+**Supported operations**
 
-### Download options
-
-| Option | |
-|---|---|
-| `--workers N` | Songs downloaded at once (default 3) |
+- `download`: downloads every song in the playlist, skipping songs you already have.
+  - Usage: `subsnip download my_playlist.csv`
+  - Option: `--workers N`, songs downloaded at once (default 3)
+- `check`: compares every song's tags and cover with the playlist. Changes nothing.
+  - Usage: `subsnip check my_playlist.csv`
+- `retag`: rewrites tags, cover and lyrics. The audio is untouched.
+  - Usage: `subsnip retag my_playlist.csv`
 
 ### Output
 
@@ -90,9 +95,9 @@ Music goes to `~/Music/my_playlist` (named after the CSV). Pick another folder b
 ~/Music/my_playlist/
 ├── Artist - Song.mp3
 ├── Artist - Song.lrc
-├── my_playlist.m3u8
-├── failed.txt      songs with no exact match (only if there are any)
-└── skip.txt        your own list of songs to skip (optional)
+├── my_playlist.m3u8   playlist in your order
+├── failed.txt         songs with no exact match (only if there are any)
+└── skip.txt           your own list of songs to skip (optional)
 ```
 
 Copy the folder to your player. Players with synced lyrics read the `.lrc` files; others show the lyrics embedded in the MP3.
@@ -108,6 +113,27 @@ Some Artist - Some Song
 Other Artist - Other Song = My Artist - My Version
 ```
 
+## Matching and Audio Quality
+
+subsnip finds each song in this order and stops at the first exact match:
+
+1. **ISRC**, the code that identifies one exact recording, searched on YouTube Music.
+2. **Artist and title** on YouTube Music. Artists written in other alphabets (Cyrillic and more) work too.
+3. **The artist's own SoundCloud upload.**
+
+Every match must be an official release by the right artist, within 3 seconds of the playlist's length. Fan uploads, music videos, sped-up edits and live versions are never used. Songs with no exact match go to `failed.txt`.
+
+### Metadata and lyrics
+
+Title, all artists, album, album artist, year, ISRC, label, genre, explicit flag and the 640×640 album cover. Lyrics come from [LRCLIB](https://lrclib.net) as a synced `.lrc` file plus lyrics embedded in the MP3. Every song is checked right after download.
+
+### Audio Quality
+
+Everything is saved as **320 kbps MP3**, one quality for the whole library, about 140 MB per hour of music.
+
+> **Note**
+> subsnip is for personal use. It downloads from YouTube Music and SoundCloud through [yt-dlp](https://github.com/yt-dlp/yt-dlp) and never touches Spotify's audio or any DRM-protected stream. Only download music you have the right to, and follow the terms of the services you use.
+
 ## Troubleshooting
 
 - **A song is in `failed.txt`.** No official upload with the same length was found. That's on purpose: subsnip won't guess. Add your own copy and list it in `skip.txt`.
@@ -115,26 +141,22 @@ Other Artist - Other Song = My Artist - My Version
 - **macOS: SSL certificate errors.** Run "Install Certificates.command" in your Python folder (python.org installs only).
 - **Old yt-dlp.** Update with `pip install -U yt-dlp`, or point the `YTDLP_PATH` environment variable at a [nightly build](https://github.com/yt-dlp/yt-dlp-nightly-builds/releases).
 
-## Why a CSV and not a link?
+**Why a CSV and not a link?** A public playlist page only shows the first 100 songs, and reading playlists directly needs a developer key. Exportify gives the full list with ISRCs, genres and labels in one file.
 
-A public playlist page only shows the first 100 songs, and reading playlists directly needs a developer key. Exportify gives the full list with ISRCs, genres and labels in one file.
+## Contributing
 
-## Tests
+Found a bug or have an idea? Open an [issue](https://gitlab.com/ddddaaaattttoooo/subsnip/-/issues) or a merge request. Run the tests first:
 
 ```sh
 python3 test_subsnip.py
 ```
 
-## Disclaimer
-
-subsnip is for personal use. It downloads from YouTube Music and SoundCloud through [yt-dlp](https://github.com/yt-dlp/yt-dlp) and never touches Spotify's audio or any DRM-protected stream. Only download music you have the right to, and follow the terms of the services you use.
-
 ## Credits
 
-Made by [ddddaaaattttoooo](https://github.com/ddddaaaattttoooo).
+Made by [ddddaaaattttoooo](https://gitlab.com/ddddaaaattttoooo).
 
-Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp), [mutagen](https://github.com/quodlibet/mutagen), [ffmpeg](https://ffmpeg.org), [LRCLIB](https://lrclib.net) and [Exportify](https://exportify.net). Inspired by [spotDL](https://github.com/spotDL/spotify-downloader).
+Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp), [mutagen](https://github.com/quodlibet/mutagen), [FFmpeg](https://ffmpeg.org), [LRCLIB](https://lrclib.net) and [Exportify](https://exportify.net). Inspired by [spotDL](https://github.com/spotDL/spotify-downloader).
 
 ## License
 
-[MIT](LICENSE)
+This project is licensed under the [MIT](LICENSE) license.
