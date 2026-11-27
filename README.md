@@ -1,4 +1,6 @@
-# subsnip
+<p align="center"><img src="assets/logo.png" width="128" alt="subsnip logo"></p>
+
+<h1 align="center">subsnip</h1>
 
 Put your playlists on an MP3 player the right way: the official recordings, with proper names, album info, cover art and synced lyrics.
 
@@ -59,7 +61,7 @@ ln -s "$PWD/subsnip.py" ~/.local/bin/subsnip
 
 ## Usage
 
-1. Open [exportify.net](https://exportify.net), log in, and export your playlist as CSV.
+1. Export your playlist as CSV with [Exportify](https://exportify.net).
 2. Download it:
 
 ```sh
@@ -80,7 +82,6 @@ Music goes to `~/Music/my_playlist` (named after the CSV). Pick another folder b
 
 | Option | |
 |---|---|
-| `--cookies-from-browser BROWSER[:PROFILE]` | Use your YouTube login from a browser, needed for age-restricted songs. Examples: `firefox`, `chrome`, `chromium:~/.config/chromium/Default` |
 | `--workers N` | Songs downloaded at once (default 3) |
 
 ### Output
@@ -111,8 +112,6 @@ Other Artist - Other Song = My Artist - My Version
 
 - **A song is in `failed.txt`.** No official upload with the same length was found. That's on purpose: subsnip won't guess. Add your own copy and list it in `skip.txt`.
 - **"YouTube rate limit hit".** Wait about an hour and run the same command again. Finished songs are skipped.
-- **Age-restricted songs fail.** Use `--cookies-from-browser` with a browser where you're logged in to YouTube.
-- **Windows: Chrome cookies don't work.** Recent Chrome versions lock their cookies on Windows. Use Firefox instead.
 - **macOS: SSL certificate errors.** Run "Install Certificates.command" in your Python folder (python.org installs only).
 - **Old yt-dlp.** Update with `pip install -U yt-dlp`, or point the `YTDLP_PATH` environment variable at a [nightly build](https://github.com/yt-dlp/yt-dlp-nightly-builds/releases).
 
