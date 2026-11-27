@@ -1,4 +1,4 @@
-import subsnip as exact, retag
+import subsnip as exact, subsnip_retag as retag
 
 t = lambda **k: {"track": "x", "artists": [], "channel": "", "duration": 100, **k}
 assert exact.is_match(t(track="feelz", artists=["Lil Peep"]), "Lil Peep", "feelz", 101)
@@ -14,3 +14,7 @@ import tempfile, os
 d = tempfile.mkdtemp(); open(os.path.join(d, "skip.txt"), "w").write("# c\nA - b = C - d\nX - y\n")
 assert retag.load_skip(d) == {"A - b": "C - d", "X - y": None}
 print("ok skip")
+assert exact.title_hint("feelz", "feelz") and exact.title_hint("Nightmare", "Nightmare - Remastered 2020")
+assert exact.title_hint("ШКОЛЬНИК", "ШКОЛЬНИК (feat. Молодой Платон)")
+assert not exact.title_hint("ghost girl", "feelz") and not exact.title_hint(None, "feelz") and not exact.title_hint("x", "?????")
+print("ok hint")

@@ -7,6 +7,7 @@ Your playlists on any MP3 player: the official recordings, with proper names, al
 </p>
 
 <p align="center">
+<a href="https://gitlab.com/ddddaaaattttoooo/subsnip/-/pipelines"><img src="https://gitlab.com/ddddaaaattttoooo/subsnip/badges/main/pipeline.svg" alt="tests"></a>
 <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 <img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python 3.8+">
 <img src="https://img.shields.io/badge/audio-320k%20MP3-blue" alt="320k MP3">
@@ -38,25 +39,24 @@ done
 
 subsnip needs **Python 3.8+**, **FFmpeg** and **Node.js**.
 
-### Python
+### Python (recommended)
 
 ```sh
-git clone https://gitlab.com/ddddaaaattttoooo/subsnip
-cd subsnip
-pip install -r requirements.txt
-python3 subsnip.py -h
+pip install git+https://gitlab.com/ddddaaaattttoooo/subsnip
+subsnip -h
 ```
 
-On Windows use `python` instead of `python3`.
+Update with the same command plus `-U`. If `subsnip` isn't found afterwards, use `python3 -m subsnip` (Windows: `python -m subsnip`), or add pip's scripts folder to your `PATH`.
 
 **Other options**
 
-- Run it as just `subsnip` (Linux / macOS):
+- From source:
   ```sh
-  chmod +x subsnip.py
-  ln -s "$PWD/subsnip.py" ~/.local/bin/subsnip
+  git clone https://gitlab.com/ddddaaaattttoooo/subsnip
+  cd subsnip
+  pip install -r requirements.txt
+  python3 subsnip.py -h
   ```
-- Update: `git pull && pip install -U -r requirements.txt`
 
 ### Installing FFmpeg
 

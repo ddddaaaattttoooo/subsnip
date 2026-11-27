@@ -6,3 +6,7 @@ logs/
 *.lrc
 *.csv
 HANDOVER.md
+
+*.egg-info/
+build/
+.venv/

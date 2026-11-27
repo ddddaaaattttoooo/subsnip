@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the system package is too old
     sys.path.insert(0, os.environ["YTDLP_PATH"])
 import yt_dlp
-import retag
+import subsnip_retag as retag
 
 __version__ = "1.0.0"
 BITRATE = "320"  # kbps, max MP3 bitrate, ~140 MB per hour of music
@@ -59,11 +59,19 @@ def sc_match(e, artist, seconds):
     return norm(e.get("uploader") or "") == norm(artist) and abs((e.get("duration") or 0) - seconds) <= MAX_DIFF
 
 
+def title_hint(found, title):
+    """Search result title looks like the song (ignoring "(feat. ...)", " - Remastered" etc.)."""
+    t, f = norm(re.sub(r"\(.*?\)|\[.*?\]| - .*", "", title)), norm(found or "")
+    return bool(t) and (t in f or (bool(f) and f in t))
+
+
 def ytm_urls(search, isrc, artist, title):
     seen = set()
     for q, n in ([(isrc, 2)] if isrc else []) + [(f"{artist} {title}", CANDIDATES)]:
         res = search.extract_info(f"https://music.youtube.com/search?q={urllib.parse.quote_plus(q)}#songs", download=False)
-        for e in (res.get("entries") or [])[:n]:
+        entries = (res.get("entries") or [])[:n]
+        entries.sort(key=lambda e: not title_hint(e.get("title"), title))  # likely hits first; none dropped
+        for e in entries:
             if e["url"] not in seen:
                 seen.add(e["url"])
                 yield e["url"]
@@ -128,23 +136,25 @@ def write_m3u(path, rows, out, skip):
         f.write("#EXTM3U\n")
         for row in rows:
             title, artists = retag.row_info(row)
-            name = f"{artists[0]} - {title}"
+            name = label = f"{artists[0]} - {title}"
             if name in skip:
                 if not skip[name]:
                     continue
-                name = skip[name]
+                name = label = skip[name]  # your own file: show its name, not the playlist's artist
+            else:
+                label = f"{', '.join(artists)} - {title}"
             name = safe(name) + ".mp3"
             if os.path.exists(os.path.join(out, name)):
-                f.write(f"#EXTINF:{int(row['Duration (ms)']) // 1000},{', '.join(artists)} - {title}\n{name}\n")
+                f.write(f"#EXTINF:{int(row['Duration (ms)']) // 1000},{label}\n{name}\n")
 
 
 REQUIRED = {"Track URI", "Track Name", "Album Name", "Artist Name(s)", "Release Date", "Duration (ms)"}
 HELP = """\
-subsnip: your Spotify playlist as the exact same songs, in 320k MP3.
+subsnip: your playlist as the exact same songs, in 320k MP3.
 
 commands:
   download CSV [FOLDER]   download the playlist (skips songs you already have)
-  check CSV [FOLDER]      compare tags and covers with Spotify, change nothing
+  check CSV [FOLDER]      compare tags and covers with the playlist, change nothing
   retag CSV [FOLDER]      rewrite tags, cover and lyrics (audio untouched)
 
 CSV:     your playlist, exported at https://exportify.net
@@ -169,7 +179,7 @@ def main():
     p.add_argument("-V", "--version", action="version", version=f"subsnip {__version__}", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd", metavar="")
     cmds = {}
-    for name, text in [("download", "download the playlist"), ("check", "compare tags and covers with Spotify"),
+    for name, text in [("download", "download the playlist"), ("check", "compare tags and covers with the playlist"),
                        ("retag", "rewrite tags, cover and lyrics")]:
         c = cmds[name] = sub.add_parser(name, help=text, description=text)
         c.add_argument("csv", help="playlist CSV from exportify.net")
