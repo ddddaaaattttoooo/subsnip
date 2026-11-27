@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""exact: Spotify playlist (Exportify CSV) -> 1:1 official 320k MP3s with Spotify tags, cover and lyrics.
+
+Matching, strictest first. Every hit must be an official release (YouTube Music
+track metadata) within MAX_DIFF seconds of the Spotify length:
+  1. ISRC search on YouTube Music (the recording's own ID, so the exact master)
+  2. "artist title" search: artist listed, or exact same title (artist written in another script)
+  3. the artist's own SoundCloud upload, same length
+No match -> failed.txt. Never fan uploads, never a "close enough" version.
+
+Usage: exact playlist.csv [out_dir] [--cookies-from-browser BROWSER[:PROFILE]] [--workers N]
+       (CSV from exportify.net; default out ~/Music/<csv name>)
+Re-run safe: songs already downloaded are skipped. Writes <csv name>.m3u8 in playlist order.
+skip.txt in out_dir: songs to never download (see retag.load_skip).
+"""
+import argparse, csv, os, re, sys, tempfile, threading, urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the system package is too old
+    sys.path.insert(0, os.environ["YTDLP_PATH"])
+import yt_dlp
+import retag
+
+BITRATE = "320"  # kbps, max MP3 bitrate, ~140 MB per hour of music
+MAX_DIFF = 3  # seconds allowed between Spotify and YouTube Music length
+CANDIDATES = 5
+BASE = {"quiet": True, "no_warnings": True, "noprogress": True, "js_runtimes": {"node": {}}}
+
+
+class RateLimited(Exception):
+    pass
+
+
+def stop_if_rate_limited(e):
+    # a rate-limited session makes every lookup fail; stop instead of marking the rest as missing
+    if "rate-limited" in str(e):
+        raise RateLimited()
+
+
+def safe(s):
+    return re.sub(r'[\\/:*?"<>|]', "_", s).strip(" .")[:120]
+
+
+def norm(s):
+    return re.sub(r"[\W_]", "", s.casefold())  # unicode-aware, so Cyrillic etc. survive
+
+
+def is_match(info, artist, title, seconds):
+    if not info.get("track"):  # user uploads / music videos have no track metadata
+        return False
+    names = [norm(a) for a in (info.get("artists") or [])] + [norm(info.get("channel") or "")]
+    same_title = norm(title) != "" and norm(info["track"]) == norm(title)  # artist may be spelled in another script
+    if norm(artist) not in names and not same_title:
+        return False
+    return abs((info.get("duration") or 0) - seconds) <= MAX_DIFF
+
+
+def sc_match(e, artist, seconds):
+    """Official SoundCloud upload: posted by the artist's own account, same length."""
+    return norm(e.get("uploader") or "") == norm(artist) and abs((e.get("duration") or 0) - seconds) <= MAX_DIFF
+
+
+def ytm_urls(search, isrc, artist, title):
+    seen = set()
+    for q, n in ([(isrc, 2)] if isrc else []) + [(f"{artist} {title}", CANDIDATES)]:
+        res = search.extract_info(f"https://music.youtube.com/search?q={urllib.parse.quote_plus(q)}#songs", download=False)
+        for e in (res.get("entries") or [])[:n]:
+            if e["url"] not in seen:
+                seen.add(e["url"])
+                yield e["url"]
+
+
+def find(yt, isrc, artist, title, seconds):
+    for url in ytm_urls(yt.search, isrc, artist, title):
+        try:
+            info = yt.fetch.extract_info(url, download=False)
+        except yt_dlp.utils.DownloadError as err:
+            stop_if_rate_limited(err)
+            continue
+        if is_match(info, artist, title, seconds):
+            return info
+    res = yt.search.extract_info(f"scsearch{CANDIDATES}:{artist} {title}", download=False)
+    for e in res.get("entries") or []:
+        if sc_match(e, artist, seconds):
+            return {**e, "webpage_url": e["url"]}
+    return None
+
+
+_local = threading.local()
+
+
+def worker_ytdl():
+    """One search + one downloader per thread (YoutubeDL is not thread-safe; reading the login per song is slow)."""
+    if not hasattr(_local, "fetch"):
+        _local.tmp = tempfile.mkdtemp()
+        _local.search = yt_dlp.YoutubeDL({**BASE, "extract_flat": True, "playlistend": CANDIDATES})
+        _local.fetch = yt_dlp.YoutubeDL({**BASE, "format": "774/141/bestaudio", "outtmpl": os.path.join(_local.tmp, "a.%(ext)s"),
+                                         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
+                                                             "preferredquality": BITRATE}]})  # cover comes from Spotify in retag
+    return _local
+
+
+def song(row, dest, covers, label):
+    """Download one row to dest. Returns None on success, else the failed.txt line."""
+    title, artists = retag.row_info(row)
+    seconds = int(row["Duration (ms)"]) / 1000
+    fail = f"{', '.join(artists)} - {title}  ({int(seconds)//60}:{int(seconds)%60:02d})"
+    yt = worker_ytdl()
+    try:
+        info = find(yt, row.get("ISRC", "").strip(), artists[0], title, seconds)
+        if not info:
+            print(f"{label}  no exact match, skipped", flush=True)
+            return fail
+        for f in os.listdir(yt.tmp):
+            os.remove(os.path.join(yt.tmp, f))
+        yt.fetch.download([info["webpage_url"]])
+    except yt_dlp.utils.DownloadError as e:
+        stop_if_rate_limited(e)
+        print(f"{label}  error: {e}", flush=True)
+        return fail
+    retag.tag(row, os.path.join(yt.tmp, "a.mp3"), dest, covers)  # Spotify tags + cover + lyrics
+    bad = retag.check(row, dest, covers)
+    print(f"{label}  ok" if not bad else f"{label}  CHECK FAILED: {'; '.join(bad)}", flush=True)
+    return None
+
+
+def write_m3u(path, rows, out, skip):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("#EXTM3U\n")
+        for row in rows:
+            title, artists = retag.row_info(row)
+            name = f"{artists[0]} - {title}"
+            if name in skip:
+                if not skip[name]:
+                    continue
+                name = skip[name]
+            name = safe(name) + ".mp3"
+            if os.path.exists(os.path.join(out, name)):
+                f.write(f"#EXTINF:{int(row['Duration (ms)']) // 1000},{', '.join(artists)} - {title}\n{name}\n")
+
+
+def main():
+    p = argparse.ArgumentParser(prog="exact", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("csv", help="playlist CSV from exportify.net")
+    p.add_argument("out", nargs="?", help="music folder (default ~/Music/<csv name>)")
+    p.add_argument("--cookies-from-browser", metavar="BROWSER[:PROFILE]",
+                   help="YouTube login for age-restricted songs and Premium audio, e.g. firefox or chromium:~/.config/x/Default")
+    p.add_argument("--workers", type=int, default=3, help="songs downloaded at once (default 3; more hits YouTube rate limits sooner)")
+    a = p.parse_args()
+    if a.cookies_from_browser:
+        browser, _, profile = a.cookies_from_browser.partition(":")
+        BASE["cookiesfrombrowser"] = (browser, os.path.expanduser(profile) or None, None, None)
+    csv_path = a.csv
+    stem = os.path.splitext(os.path.basename(csv_path))[0]
+    out = a.out or os.path.expanduser(f"~/Music/{stem}")
+    os.makedirs(out, exist_ok=True)
+    rows = [r for r in csv.DictReader(open(csv_path, encoding="utf-8-sig")) if all(retag.row_info(r))]
+    covers = tempfile.mkdtemp()  # shared Spotify cover cache, separate from per-thread audio dirs
+    skip = retag.load_skip(out)
+    todo, seen = [], set()
+    for i, row in enumerate(rows, 1):
+        title, artists = retag.row_info(row)
+        dest = os.path.join(out, safe(f"{artists[0]} - {title}") + ".mp3")
+        if f"{artists[0]} - {title}" in skip:
+            continue
+        if not os.path.exists(dest) and dest not in seen:  # skip done songs and playlist duplicates
+            seen.add(dest)
+            todo.append((row, dest, f"[{i}/{len(rows)}] {artists[0]} - {title}"))
+    print(f"{len(rows) - len(todo)} already downloaded, {len(todo)} to go", flush=True)
+    failed, limited = [], False
+    with ThreadPoolExecutor(a.workers) as pool:
+        futures = [pool.submit(song, row, dest, covers, label) for row, dest, label in todo]
+        for fut in futures:
+            try:
+                if (r := fut.result()):
+                    failed.append(r)
+            except RateLimited:
+                limited = True
+                pool.shutdown(cancel_futures=True)
+            except Exception as e:  # one broken song (cover/lyrics/ffmpeg) must not stop the playlist
+                print("  error:", e, flush=True)
+    write_m3u(os.path.join(out, f"{stem}.m3u8"), rows, out, skip)
+    if failed:
+        with open(os.path.join(out, "failed.txt"), "w") as f:
+            f.write("\n".join(failed) + "\n")
+        print(f"{len(failed)} not found, see {out}/failed.txt")
+    if limited:
+        sys.exit("YouTube rate limit hit; wait an hour and re-run (finished songs are skipped)")
+    print("done")
+
+
+if __name__ == "__main__":
+    main()

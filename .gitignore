@@ -1,0 +1,7 @@
+__pycache__/
+*.log
+log*.txt
+logs/
+*.mp3
+*.lrc
+*.csv

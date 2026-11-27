@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Rewrite tags + cover of downloaded MP3s from the Exportify CSV and Spotify's own album art.
+
+Usage: python3 retag.py playlist.csv [mp3_dir]     (default ~/Music/<csv name>, same as exact)
+       python3 retag.py --check playlist.csv [mp3_dir]   verify only, changes nothing
+"""
+import csv, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+from mutagen.id3 import ID3, SYLT, TCON, TPUB, TSRC, TXXX, USLT
+
+_covers = {}  # Spotify image id -> local jpg, so one album is fetched once
+
+
+def safe(s):
+    return re.sub(r'[\\/:*?"<>|]', "_", s).strip(" .")[:120]
+
+
+def load_skip(d):
+    """skip.txt in the music folder: "Artist - Title" skips a song; "Artist - Title = Other File" also
+    puts Other File.mp3 (your own version) in its place in the playlist. Neither is downloaded or retagged."""
+    skip = {}
+    p = os.path.join(d, "skip.txt")
+    for line in open(p, encoding="utf-8") if os.path.exists(p) else []:
+        if line.strip() and not line.startswith("#"):
+            name, _, repl = line.partition("=")
+            skip[name.strip()] = repl.strip() or None
+    return skip
+
+
+def row_info(row):
+    artists = [a.strip() for a in row["Artist Name(s)"].split(";") if a.strip()]
+    return row["Track Name"].strip(), artists
+
+
+def cover(track_uri, tmpdir):
+    tid = track_uri.split(":")[-1]
+    url = f"https://open.spotify.com/oembed?url=https://open.spotify.com/track/{tid}"
+    with urllib.request.urlopen(url, timeout=20) as r:
+        thumb = json.load(r)["thumbnail_url"]
+    img = thumb.rsplit("/", 1)[1]
+    img = "ab67616d0000b273" + img[16:] if img.startswith("ab67616d") else img  # 300px id -> 640px id
+    if not os.path.exists(_covers.get(img, "")):  # cache can point into an already-deleted tmpdir
+        path = os.path.join(tmpdir, img + ".jpg")
+        urllib.request.urlretrieve(f"https://i.scdn.co/image/{img}", path)
+        _covers[img] = path
+        time.sleep(0.2)
+    return _covers[img]
+
+
+def lyrics(row):
+    """(synced, plain) lyrics from LRCLIB matched on artist/title/album/length; (None, None) if not found."""
+    title, artists = row_info(row)
+    q = urllib.parse.urlencode({"artist_name": artists[0], "track_name": title, "album_name": row["Album Name"].strip(),
+                                "duration": round(int(row["Duration (ms)"]) / 1000)})
+    req = urllib.request.Request(f"https://lrclib.net/api/get?{q}", headers={"User-Agent": "playlist-retag/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            d = json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        d = search_lyrics(artists[0], title, int(row["Duration (ms)"]) / 1000)
+    return d.get("syncedLyrics"), d.get("plainLyrics")
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def search_lyrics(artist, title, seconds):
+    """Looser LRCLIB search for when titles differ ("feat." etc); same artist, title and length within 3 s."""
+    q = urllib.parse.urlencode({"q": f"{artist} {title}"})
+    req = urllib.request.Request(f"https://lrclib.net/api/search?{q}", headers={"User-Agent": "playlist-retag/1.0"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        hits = json.load(r)
+    a, t = norm(artist), norm(re.sub(r"\(.*?\)|\[.*?\]| - .*", "", title))
+    ok = [h for h in hits if a in norm(h.get("artistName") or "") and t in norm(h.get("trackName") or "")
+          and abs((h.get("duration") or 0) - seconds) <= 3 and not h.get("instrumental")]
+    ok.sort(key=lambda h: not h.get("syncedLyrics"))  # prefer synced
+    return ok[0] if ok else {}
+
+
+def lrc_lines(synced):
+    """[mm:ss.xx]text lines -> [(text, ms)] for the embedded SYLT frame."""
+    return [(t.strip(), round((int(m) * 60 + float(sec)) * 1000))
+            for m, sec, t in re.findall(r"^\[(\d+):(\d+(?:\.\d+)?)\](.*)$", synced, re.M)]
+
+
+def add_lyrics(row, path):
+    """ISRC/label/genre/explicit tags, plain lyrics (stock iPod), embedded synced lyrics (SYLT)
+    and a synced .lrc next to the MP3 (Walkman, Rockbox)."""
+    synced, plain = lyrics(row)
+    tags = ID3(path)
+    for frame, value in [(TSRC, row.get("ISRC")), (TPUB, row.get("Record Label")), (TCON, row.get("Genres"))]:
+        if (value or "").strip():
+            tags.setall(frame.__name__, [frame(encoding=3, text=[v.strip() for v in (value.split(",") if frame is TCON else [value])])])
+    if row.get("Explicit") == "true":
+        tags.setall("TXXX:ITUNESADVISORY", [TXXX(encoding=3, desc="ITUNESADVISORY", text="1")])
+    if synced:
+        with open(os.path.splitext(path)[0] + ".lrc", "w", encoding="utf-8") as f:
+            f.write(synced + "\n")
+        tags.setall("SYLT", [SYLT(encoding=3, lang="eng", format=2, type=1, desc="", text=lrc_lines(synced))])
+    if plain or synced:
+        text = plain or re.sub(r"^\[[^\]]*\] ?", "", synced, flags=re.M)
+        tags.setall("USLT", [USLT(encoding=3, lang="eng", desc="", text=text)])
+    tags.save(v2_version=3)
+    return bool(synced), bool(plain or synced)
+
+
+def tag(row, src, dest, tmpdir):
+    """Write src audio to dest with Spotify tags and album cover (src may equal dest)."""
+    title, artists = row_info(row)
+    art = cover(row["Track URI"], tmpdir)
+    out = dest + ".tmp.mp3"
+    subprocess.run([
+        "ffmpeg", "-loglevel", "error", "-y", "-i", src, "-i", art,
+        "-map", "0:a", "-map", "1", "-c", "copy", "-map_metadata", "-1", "-id3v2_version", "3",
+        "-metadata", f"title={title}", "-metadata", f"artist={', '.join(artists)}",
+        "-metadata", f"album_artist={artists[0]}", "-metadata", f"album={row['Album Name'].strip()}",
+        "-metadata", f"date={row['Release Date'][:4]}",
+        "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)",
+        out,
+    ], check=True)
+    os.replace(out, dest)
+    return add_lyrics(row, dest)
+
+
+def check(row, path, tmpdir):
+    """Return list of problems: tags differ from CSV or cover differs from Spotify's image."""
+    title, artists = row_info(row)
+    want = {"title": title, "artist": ", ".join(artists), "album_artist": artists[0],
+            "album": row["Album Name"].strip(), "date": row["Release Date"][:4]}
+    probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags", "-of", "json", path],
+                                      capture_output=True, text=True, check=True).stdout)
+    have = {k.lower(): v for k, v in probe.get("format", {}).get("tags", {}).items()}
+    bad = [f"{k}: {have.get(k)!r} != {v!r}" for k, v in want.items() if have.get(k) != v]
+    embedded = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-map", "0:v", "-c", "copy", "-f", "image2pipe", "-"],
+                              capture_output=True).stdout
+    if embedded != open(cover(row["Track URI"], tmpdir), "rb").read():
+        bad.append("cover differs from Spotify")
+    return bad
+
+
+def main():
+    checking = sys.argv[1] == "--check"
+    if checking:
+        sys.argv.pop(1)
+    csv_path = sys.argv[1]
+    d = sys.argv[2] if len(sys.argv) > 2 else os.path.expanduser(f"~/Music/{os.path.splitext(os.path.basename(csv_path))[0]}")
+    done = 0
+    skip = load_skip(d)
+    with tempfile.TemporaryDirectory() as tmp:
+        for row in csv.DictReader(open(csv_path, encoding="utf-8-sig")):
+            title, artists = row_info(row)
+            if not title or not artists:
+                continue
+            if f"{artists[0]} - {title}" in skip:
+                continue
+            p = os.path.join(d, safe(f"{artists[0]} - {title}") + ".mp3")
+            if not os.path.exists(p):
+                continue
+            try:
+                if checking:
+                    for b in check(row, p, tmp):
+                        print(f"BAD {os.path.basename(p)}: {b}", flush=True)
+                else:
+                    synced, any_ = tag(row, p, p, tmp)
+                    if not any_:
+                        print(f"no lyrics: {os.path.basename(p)}", flush=True)
+                    elif not synced:
+                        print(f"plain lyrics only: {os.path.basename(p)}", flush=True)
+                done += 1
+            except Exception as e:  # keep going; the file is untouched if ffmpeg/cover failed
+                print(f"failed: {p}: {e}", flush=True)
+    print(f"{'checked' if checking else 'retagged'} {done}")
+
+
+if __name__ == "__main__":
+    main()
