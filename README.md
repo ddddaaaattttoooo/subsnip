@@ -12,7 +12,7 @@ Your playlists on any MP3 player: the official recordings, with proper names, al
 
 <p align="center">
   <a href="https://gitlab.com/ddddaaaattttoooo/subsnip/-/pipelines"><img src="https://gitlab.com/ddddaaaattttoooo/subsnip/badges/main/pipeline.svg" alt="tests"></a>
-  <a href="https://pypi.org/project/subsnip/"><img src="https://img.shields.io/pypi/v/subsnip" alt="PyPI"></a>
+  <a href="https://pypi.org/project/subsnip/"><img src="https://img.shields.io/pypi/v/subsnip?cacheSeconds=1800" alt="PyPI"></a>
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
   <img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python 3.8+">
   <img src="https://img.shields.io/badge/audio-320k%20MP3-blue" alt="320k MP3">
