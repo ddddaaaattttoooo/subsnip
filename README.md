@@ -41,7 +41,7 @@ Downloading 3 at a time. The first song can take a minute.
 [2/7] Lil Peep - feelz  ok
   [██████░░░░░░░░░░░░░░░░░░] 1/4 · about 2 min left
 [3/7] Poshlaya Molly - ШКОЛЬНИК  ok
-  [████████████░░░░░░░░░░░░] 2/4 · about 1 min left
+  [████████████░░░░░░░░░░░░] 2/4 · about 70 s left
 [5/7] Kino - Пачка сигарет  ok
   [██████████████████░░░░░░] 3/4 · about 30 s left
 [4/7] Che - wtf  ok
