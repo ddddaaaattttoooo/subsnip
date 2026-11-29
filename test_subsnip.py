@@ -33,3 +33,6 @@ assert exact.clean_path("file:///a/my%20playlist.csv") == "/a/my playlist.csv"  
 assert exact.clean_path("~/Music") == os.path.join(home, "Music") and exact.clean_path("") == ""
 assert exact.csv_problem("/nope.csv").startswith("no such file")
 print("ok paths")
+assert exact.progress(1, 4, 60) == "  [██████░░░░░░░░░░░░░░░░░░] 1/4 · about 3 min left"
+assert exact.progress(9, 10, 90).endswith("about 10 s left") and exact.progress(5, 5, 10).endswith("5/5 · done")
+print("ok progress")

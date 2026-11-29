@@ -12,7 +12,8 @@ Re-run safe: songs already downloaded are skipped. Writes <csv name>.m3u8 in pla
 skip.txt in the music folder: songs to never download (see retag.load_skip).
 """
 import argparse, csv, json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.parse
-from concurrent.futures import ThreadPoolExecutor
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the system package is too old
     sys.path.insert(0, os.environ["YTDLP_PATH"])
 import yt_dlp
@@ -112,7 +113,6 @@ def song(row, dest, covers, label, track):
     title, artists = retag.row_info(row)
     seconds = int(row["Duration (ms)"]) / 1000
     fail = f"{', '.join(artists)} - {title}  ({int(seconds)//60}:{int(seconds)%60:02d})"
-    print(f"{label}  searching…", flush=True)
     yt = worker_ytdl()
     try:
         info = find(yt, row.get("ISRC", "").strip(), artists[0], title, seconds)
@@ -130,6 +130,14 @@ def song(row, dest, covers, label, track):
     bad = retag.check(row, dest, covers)
     print(f"{label}  ok" if not bad else f"{label}  CHECK FAILED: {'; '.join(bad)}", flush=True)
     return None
+
+
+def progress(done, total, elapsed, width=24):
+    """Text progress bar with the time left, estimated from the average time per song so far."""
+    filled = round(width * done / total)
+    left = elapsed / done * (total - done)
+    eta = "done" if done == total else (f"about {round(left / 60)} min left" if left >= 90 else f"about {max(round(left), 1)} s left")
+    return f"  [{'█' * filled}{'░' * (width - filled)}] {done}/{total} · {eta}"
 
 
 def write_m3u(path, rows, out, skip):
@@ -304,19 +312,22 @@ def main():
             todo.append((row, dest, f"[{i}/{len(rows)}] {artists[0]} - {title}", f"{i}/{len(rows)}"))
     print(f"{len(rows) - len(todo)} already downloaded, {len(todo)} to go", flush=True)
     if todo:
-        print(f"Downloading {min(len(todo), a.workers)} at a time. Each song prints \"ok\" when it's done; the first can take a minute.", flush=True)
+        print(f"Downloading {min(len(todo), a.workers)} at a time. The first song can take a minute.", flush=True)
     failed, limited = [], False
+    start = time.monotonic()
     with ThreadPoolExecutor(a.workers) as pool:
         futures = [pool.submit(song, row, dest, covers, label, track) for row, dest, label, track in todo]
-        for fut in futures:
+        for done, fut in enumerate(as_completed(futures), 1):
             try:
                 if (r := fut.result()):
                     failed.append(r)
             except RateLimited:
                 limited = True
                 pool.shutdown(cancel_futures=True)
+                break
             except Exception as e:  # one broken song (cover/lyrics/ffmpeg) must not stop the playlist
                 print("  error:", e, flush=True)
+            print(progress(done, len(todo), time.monotonic() - start), flush=True)
     write_m3u(os.path.join(out, f"{stem}.m3u8"), rows, out, skip)
     if failed:
         with open(os.path.join(out, "failed.txt"), "w") as f:
