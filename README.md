@@ -78,12 +78,18 @@ subsnip stops with a clear message if FFmpeg or Node.js is missing.
 
 ### 1. FFmpeg and Node.js
 
-| | Windows | macOS | Linux |
-|---|---|---|---|
-| **FFmpeg** (converts and tags the audio) | `winget install Gyan.FFmpeg` | `brew install ffmpeg` | `sudo apt install ffmpeg` |
-| **Node.js** (yt-dlp uses it for YouTube) | `winget install OpenJS.NodeJS` | `brew install node` | `sudo apt install nodejs` |
+| System | Command |
+|---|---|
+| Windows | `winget install Gyan.FFmpeg` then `winget install OpenJS.NodeJS` |
+| macOS | `brew install ffmpeg node` |
+| Debian / Ubuntu / Mint | `sudo apt install ffmpeg nodejs` |
+| Fedora | `sudo dnf install ffmpeg-free nodejs` |
+| Arch / Manjaro / CachyOS | `sudo pacman -S ffmpeg nodejs` |
+| Void | `sudo xbps-install ffmpeg nodejs` |
+| Alpine | `sudo apk add ffmpeg nodejs` |
+| Gentoo | `sudo emerge media-video/ffmpeg net-libs/nodejs` |
 
-On Linux, use your distro's package manager if it isn't apt.
+Other distros: install the `ffmpeg` and `nodejs` packages from your package manager.
 
 ### 2. subsnip
 
