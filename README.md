@@ -57,10 +57,33 @@ done
 
 ## Quick start
 
-1. Install FFmpeg and Node.js ([how](#installation)), then `pip install subsnip`
-2. Export your playlist as CSV with [Exportify](https://exportify.net)
-3. Run `subsnip download ~/Downloads/my_playlist.csv`
-4. Copy `~/Music/my_playlist` to your player
+**Step 1: Install subsnip.** Install FFmpeg and Node.js, then run `pip install subsnip`. Full steps in [Installation](#installation).
+
+**Step 2: Get your playlist file.** Go to [exportify.net](https://exportify.net) and click **Export** next to your playlist. You get a `.csv` file in your Downloads folder, e.g. `my_playlist.csv`.
+
+**Step 3: Download the songs.** Open a terminal and type `subsnip download`, a space, and the path to that file:
+
+```sh
+subsnip download ~/Downloads/my_playlist.csv
+```
+
+> **Tip:** type `subsnip download ` (with the space), then drag the `.csv` file into the terminal window. The path fills in for you.
+
+The songs go to `Music/my_playlist` in your home folder.
+
+**Want them somewhere else?** Add the folder at the end:
+
+| Where | Command |
+|---|---|
+| Any folder (Linux / macOS) | `subsnip download my_playlist.csv ~/Music/car` |
+| Any folder (Windows) | `subsnip download my_playlist.csv D:\Music\car` |
+| Straight onto your MP3 player (Linux) | `subsnip download my_playlist.csv /run/media/you/PLAYER/MUSIC` |
+| Straight onto your MP3 player (macOS) | `subsnip download my_playlist.csv /Volumes/PLAYER/MUSIC` |
+| Straight onto your MP3 player (Windows) | `subsnip download my_playlist.csv E:\MUSIC` |
+
+Replace `PLAYER` / `E:` with your player's name or drive letter. If the folder doesn't exist yet, subsnip creates it.
+
+**Step 4: Done.** If the songs went to your computer, copy the folder to your player. Run the same command again any time you add songs to the playlist: only the new ones are downloaded, as long as you use the same folder.
 
 ## Installation
 
