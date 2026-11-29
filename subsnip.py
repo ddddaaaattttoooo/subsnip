@@ -11,7 +11,7 @@ No match -> failed.txt. Never fan uploads, never a "close enough" version.
 Re-run safe: songs already downloaded are skipped. Writes <csv name>.m3u8 in playlist order.
 skip.txt in the music folder: songs to never download (see retag.load_skip).
 """
-import argparse, csv, json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.parse, webbrowser
+import argparse, csv, json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the system package is too old
     sys.path.insert(0, os.environ["YTDLP_PATH"])
@@ -112,6 +112,7 @@ def song(row, dest, covers, label, track):
     title, artists = retag.row_info(row)
     seconds = int(row["Duration (ms)"]) / 1000
     fail = f"{', '.join(artists)} - {title}  ({int(seconds)//60}:{int(seconds)%60:02d})"
+    print(f"{label}  searching…", flush=True)
     yt = worker_ytdl()
     try:
         info = find(yt, row.get("ISRC", "").strip(), artists[0], title, seconds)
@@ -218,7 +219,7 @@ def ask_paths():
     """Interactive mode: ask for the playlist CSV first, then where the music should go."""
     print("Your playlist file from exportify.net (opening it in your browser).")
     print("Click Export next to your playlist, then type or drag the .csv here.")
-    webbrowser.open("https://exportify.net")  # best effort; does nothing without a browser
+    open_folder("https://exportify.net")  # quietly: a browser started from here would print its logs into the prompt
     while True:
         path = clean_path(input("Playlist CSV: "))
         problem = csv_problem(path) if path else "please give the .csv file"
@@ -232,7 +233,7 @@ def ask_paths():
 
 
 def open_folder(path):
-    """Show the music folder in the system file manager (best effort)."""
+    """Open a folder (file manager) or URL (browser) with the system default app, silently, best effort."""
     try:
         if os.name == "nt":
             os.startfile(path)
@@ -302,6 +303,8 @@ def main():
             seen.add(dest)
             todo.append((row, dest, f"[{i}/{len(rows)}] {artists[0]} - {title}", f"{i}/{len(rows)}"))
     print(f"{len(rows) - len(todo)} already downloaded, {len(todo)} to go", flush=True)
+    if todo:
+        print(f"Downloading {min(len(todo), a.workers)} at a time. Each song prints \"ok\" when it's done; the first can take a minute.", flush=True)
     failed, limited = [], False
     with ThreadPoolExecutor(a.workers) as pool:
         futures = [pool.submit(song, row, dest, covers, label, track) for row, dest, label, track in todo]
