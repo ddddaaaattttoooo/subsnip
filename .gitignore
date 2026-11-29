@@ -10,3 +10,4 @@ HANDOVER.md
 *.egg-info/
 build/
 .venv/
+dist/
