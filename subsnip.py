@@ -11,7 +11,7 @@ No match -> failed.txt. Never fan uploads, never a "close enough" version.
 Re-run safe: songs already downloaded are skipped. Writes <csv name>.m3u8 in playlist order.
 skip.txt in the music folder: songs to never download (see retag.load_skip).
 """
-import argparse, csv, json, os, re, shutil, sys, tempfile, threading, urllib.parse
+import argparse, csv, json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the system package is too old
     sys.path.insert(0, os.environ["YTDLP_PATH"])
@@ -152,7 +152,8 @@ REQUIRED = {"Track URI", "Track Name", "Album Name", "Artist Name(s)", "Release 
 HELP = """\
 subsnip: your playlist as the exact same songs, in 320k MP3.
 
-Just run "subsnip" and it asks where the music should go and for your playlist file.
+Just run "subsnip": it asks for your playlist file, then where the music should go,
+and opens the folder when it's done.
 
 commands:
   download [CSV] [FOLDER] download the playlist (skips songs you already have)
@@ -214,16 +215,30 @@ def csv_problem(path):
 
 
 def ask_paths():
-    """Interactive mode: ask for the music folder first, then the playlist CSV."""
-    print("Where should the music go? Type or drag a folder here.")
-    folder = clean_path(input("Folder (Enter for ~/Music/<playlist name>): "))
-    print("\nNow your playlist file from exportify.net. Type or drag the .csv here.")
+    """Interactive mode: ask for the playlist CSV first, then where the music should go."""
+    print("Your playlist file from exportify.net. Type or drag the .csv here.")
     while True:
         path = clean_path(input("Playlist CSV: "))
         problem = csv_problem(path) if path else "please give the .csv file"
         if not problem:
-            return path, folder or None
+            break
         print(f"  {problem}")
+    default = retag.default_dir(path)
+    print("\nWhere should the music go? Type or drag a folder here.")
+    folder = clean_path(input(f"Folder (Enter for {default}): "))
+    return path, folder or None
+
+
+def open_folder(path):
+    """Show the music folder in the system file manager (best effort)."""
+    try:
+        if os.name == "nt":
+            os.startfile(path)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:  # no file manager (server, SSH): the printed path is enough
+        pass
 
 
 def main():
@@ -244,6 +259,7 @@ def main():
     a = p.parse_args()
     if not a.cmd and sys.stdin.isatty():  # plain "subsnip": guided download
         a = argparse.Namespace(cmd="download", csv=None, folder=None, workers=3)
+    guided = not getattr(a, "csv", None)  # asked interactively: open the folder at the end
     if not a.cmd:
         sys.exit(HELP)
     if not a.csv:
@@ -303,7 +319,9 @@ def main():
         print(f"{len(failed)} not found, see {out}/failed.txt")
     if limited:
         sys.exit("YouTube rate limit hit; wait an hour and re-run (finished songs are skipped)")
-    print("done")
+    print(f"done, music is in {out}")
+    if guided:
+        open_folder(out)
 
 
 if __name__ == "__main__":

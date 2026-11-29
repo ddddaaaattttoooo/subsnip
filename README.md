@@ -70,17 +70,17 @@ subsnip
 It asks two things:
 
 ```
-Where should the music go? Type or drag a folder here.
-Folder (Enter for ~/Music/<playlist name>): /run/media/you/PLAYER/MUSIC
-
-Now your playlist file from exportify.net. Type or drag the .csv here.
+Your playlist file from exportify.net. Type or drag the .csv here.
 Playlist CSV: ~/Downloads/my_playlist.csv
+
+Where should the music go? Type or drag a folder here.
+Folder (Enter for /home/you/Music/my_playlist): /run/media/you/PLAYER/MUSIC
 ```
 
-1. **The folder:** type or drag any folder, even your MP3 player itself (e.g. `E:\MUSIC` on Windows, `/Volumes/PLAYER/MUSIC` on macOS). Or just press Enter to use `Music/<playlist name>` in your home folder. If the folder doesn't exist yet, subsnip creates it.
-2. **The playlist:** drag the `.csv` file into the terminal window, or type its path, and press Enter.
+1. **The playlist:** drag the `.csv` file into the terminal window, or type its path, and press Enter.
+2. **The folder:** type or drag any folder, even your MP3 player itself (e.g. `E:\MUSIC` on Windows, `/Volumes/PLAYER/MUSIC` on macOS). Or just press Enter to use `Music/<playlist name>` in your home folder. If the folder doesn't exist yet, subsnip creates it.
 
-Then it downloads everything.
+Then it downloads everything and opens the folder when it's done.
 
 > **Prefer one line?** `subsnip download my_playlist.csv FOLDER` does the same without asking, e.g. `subsnip download ~/Downloads/my_playlist.csv D:\Music\car`.
 
@@ -147,7 +147,7 @@ python3 subsnip.py -h
 ## Usage
 
 ```sh
-subsnip                               # asks for the folder and the playlist
+subsnip                               # asks for the playlist and the folder
 subsnip [operation] [CSV] [FOLDER]    # or give them directly
 ```
 
@@ -155,7 +155,7 @@ subsnip [operation] [CSV] [FOLDER]    # or give them directly
 
 | Operation | What it does |
 |---|---|
-| `subsnip` | Asks where the music should go, then for your playlist, and downloads it. |
+| `subsnip` | Asks for your playlist, then where the music should go, downloads it and opens the folder. |
 | `subsnip download my_playlist.csv` | Downloads every song, skipping songs you already have. `--workers N` sets how many at once (default 3). |
 | `subsnip check my_playlist.csv` | Compares every song's tags and cover with the playlist. Changes nothing. |
 | `subsnip retag my_playlist.csv` | Rewrites tags, cover and lyrics. The audio is untouched. |
