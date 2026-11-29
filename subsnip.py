@@ -11,7 +11,7 @@ No match -> failed.txt. Never fan uploads, never a "close enough" version.
 Re-run safe: songs already downloaded are skipped. Writes <csv name>.m3u8 in playlist order.
 skip.txt in the music folder: songs to never download (see retag.load_skip).
 """
-import argparse, csv, json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.parse
+import argparse, csv, json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.parse, webbrowser
 from concurrent.futures import ThreadPoolExecutor
 if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the system package is too old
     sys.path.insert(0, os.environ["YTDLP_PATH"])
@@ -216,7 +216,9 @@ def csv_problem(path):
 
 def ask_paths():
     """Interactive mode: ask for the playlist CSV first, then where the music should go."""
-    print("Your playlist file from exportify.net. Type or drag the .csv here.")
+    print("Your playlist file from exportify.net (opening it in your browser).")
+    print("Click Export next to your playlist, then type or drag the .csv here.")
+    webbrowser.open("https://exportify.net")  # best effort; does nothing without a browser
     while True:
         path = clean_path(input("Playlist CSV: "))
         problem = csv_problem(path) if path else "please give the .csv file"

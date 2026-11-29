@@ -70,14 +70,15 @@ subsnip
 It asks two things:
 
 ```
-Your playlist file from exportify.net. Type or drag the .csv here.
+Your playlist file from exportify.net (opening it in your browser).
+Click Export next to your playlist, then type or drag the .csv here.
 Playlist CSV: ~/Downloads/my_playlist.csv
 
 Where should the music go? Type or drag a folder here.
 Folder (Enter for /home/you/Music/my_playlist): /run/media/you/PLAYER/MUSIC
 ```
 
-1. **The playlist:** drag the `.csv` file into the terminal window, or type its path, and press Enter.
+1. **The playlist:** Exportify opens in your browser. Click **Export** next to your playlist, then drag the `.csv` file into the terminal window (or type its path) and press Enter.
 2. **The folder:** type or drag any folder, even your MP3 player itself (e.g. `E:\MUSIC` on Windows, `/Volumes/PLAYER/MUSIC` on macOS). Or just press Enter to use `Music/<playlist name>` in your home folder. If the folder doesn't exist yet, subsnip creates it.
 
 Then it downloads everything and opens the folder when it's done.
