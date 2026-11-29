@@ -38,15 +38,11 @@ Your playlists on any MP3 player: the official recordings, with proper names, al
 $ subsnip download ~/Downloads/my_playlist.csv
 3 already downloaded, 4 to go
 Downloading 3 at a time. The first song can take a minute.
-[2/7] Lil Peep - feelz  ok
-  [██████░░░░░░░░░░░░░░░░░░] 1/4 · about 2 min left
-[3/7] Poshlaya Molly - ШКОЛЬНИК  ok
-  [████████████░░░░░░░░░░░░] 2/4 · about 70 s left
-[5/7] Kino - Пачка сигарет  ok
-  [██████████████████░░░░░░] 3/4 · about 30 s left
-[4/7] Che - wtf  ok
-  [████████████████████████] 4/4 · done
-done, music is in ~/Music/my_playlist
+✓ Lil Peep - feelz
+✓ Poshlaya Molly - ШКОЛЬНИК
+  ⠧ downloading Kino - Пачка сигарет
+  ⠧ searching   Che - wtf
+  [████████████░░░░░░░░░░░░] 2/4 · about 40 s left
 ```
 
 > Inspired by [spotDL](https://github.com/spotDL/spotify-downloader), but strict: if subsnip can't confirm a song is the official release, it skips it instead of guessing.
@@ -162,7 +158,7 @@ subsnip [operation] [CSV] [FOLDER]    # or give them directly
 | Operation | What it does |
 |---|---|
 | `subsnip` | Asks for your playlist, then where the music should go, downloads it and opens the folder. |
-| `subsnip download my_playlist.csv` | Downloads every song with a progress bar and time left, skipping songs you already have. `--workers N` sets how many at once (default 3). |
+| `subsnip download my_playlist.csv` | Downloads every song, showing the songs in progress, a progress bar and the time left. Skips songs you already have. `--workers N` sets how many at once (default 3). |
 | `subsnip check my_playlist.csv` | Compares every song's tags and cover with the playlist. Changes nothing. |
 | `subsnip retag my_playlist.csv` | Rewrites tags, cover and lyrics. The audio is untouched. |
 | `subsnip clean my_playlist.csv` | Moves songs you removed from the playlist (and their lyrics) to `FOLDER/removed`. |

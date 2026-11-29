@@ -108,35 +108,96 @@ def worker_ytdl():
     return _local
 
 
-def song(row, dest, covers, label, track):
-    """Download one row to dest. Returns None on success, else the failed.txt line."""
+def song(row, dest, covers, name, track, board):
+    """Download one row to dest. Returns (failed.txt line or None, line for the finished list)."""
     title, artists = retag.row_info(row)
     seconds = int(row["Duration (ms)"]) / 1000
     fail = f"{', '.join(artists)} - {title}  ({int(seconds)//60}:{int(seconds)%60:02d})"
+    board.stage(name, "searching")
     yt = worker_ytdl()
     try:
         info = find(yt, row.get("ISRC", "").strip(), artists[0], title, seconds)
         if not info:
-            print(f"{label}  no exact match, skipped", flush=True)
-            return fail
+            return fail, f"✗ {name}  (no exact match, skipped)"
         for f in os.listdir(yt.tmp):
             os.remove(os.path.join(yt.tmp, f))
-        yt.fetch.download([info["webpage_url"]])
+        board.stage(name, "downloading")
+        yt.fetch.process_ie_result(info, download=True)  # reuse the details find() already read: one YouTube round trip less
     except yt_dlp.utils.DownloadError as e:
         stop_if_rate_limited(e)
-        print(f"{label}  error: {e}", flush=True)
-        return fail
+        return fail, f"✗ {name}  (error: {e})"
+    board.stage(name, "tagging")
     retag.tag(row, os.path.join(yt.tmp, "a.mp3"), dest, covers, track)  # Spotify tags + cover + lyrics
     bad = retag.check(row, dest, covers)
-    print(f"{label}  ok" if not bad else f"{label}  CHECK FAILED: {'; '.join(bad)}", flush=True)
-    return None
+    return None, (f"✓ {name}" if not bad else f"! {name}  (check failed: {'; '.join(bad)})")
+
+
+class Board:
+    """Live view: finished songs scroll up, the songs being worked on and the progress bar stay at the bottom.
+    Without a terminal (piped, logged) it prints one line per finished song plus the bar."""
+    SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+
+    def __init__(self, total):
+        self.total, self.done, self.start = total, 0, time.monotonic()
+        self.active = {}  # song name -> step
+        self.lock = threading.Lock()
+        self.live = sys.stdout.isatty()
+        self.drawn = 0  # lines of the bottom block currently on screen
+        self.tick = 0
+        self.stop = threading.Event()
+        if self.live:
+            threading.Thread(target=self._loop, daemon=True).start()
+
+    def stage(self, name, step):
+        with self.lock:
+            self.active[name] = step
+
+    def finish(self, name, line):
+        with self.lock:
+            self.active.pop(name, None)
+            self.done += 1
+            self._clear()
+            print(line)
+            if not self.live:
+                print(progress(self.done, self.total, time.monotonic() - self.start))
+            self._draw()
+
+    def close(self):
+        self.stop.set()
+        with self.lock:
+            self._clear()
+            sys.stdout.flush()
+
+    def _loop(self):
+        while not self.stop.wait(0.15):
+            with self.lock:
+                self.tick += 1
+                self._clear()
+                self._draw()
+
+    def _clear(self):
+        if self.live and self.drawn:
+            sys.stdout.write(f"\x1b[{self.drawn}F\x1b[J")  # back to the block's first line, erase to the end
+            self.drawn = 0
+
+    def _draw(self):
+        if not self.live:
+            return sys.stdout.flush()
+        width = shutil.get_terminal_size((80, 24)).columns
+        spin = self.SPIN[self.tick % len(self.SPIN)]
+        lines = [f"  {spin} {step:<11} {name}"[:width - 1] for name, step in self.active.items()]
+        lines.append(progress(self.done, self.total, time.monotonic() - self.start)[:width - 1])
+        sys.stdout.write("\n".join(lines) + "\n")
+        sys.stdout.flush()
+        self.drawn = len(lines)
 
 
 def progress(done, total, elapsed, width=24):
     """Text progress bar with the time left, estimated from the average time per song so far."""
     filled = round(width * done / total)
-    left = elapsed / done * (total - done)
-    eta = "done" if done == total else (f"about {round(left / 60)} min left" if left >= 90 else f"about {max(round(left), 1)} s left")
+    left = elapsed / done * (total - done) if done else 0
+    eta = ("done" if done == total else "estimating time left" if not done else
+           f"about {round(left / 60)} min left" if left >= 90 else f"about {max(round(left), 1)} s left")
     return f"  [{'█' * filled}{'░' * (width - filled)}] {done}/{total} · {eta}"
 
 
@@ -309,25 +370,30 @@ def main():
             continue
         if not os.path.exists(dest) and dest not in seen:  # skip done songs and playlist duplicates
             seen.add(dest)
-            todo.append((row, dest, f"[{i}/{len(rows)}] {artists[0]} - {title}", f"{i}/{len(rows)}"))
+            todo.append((row, dest, f"{artists[0]} - {title}", f"{i}/{len(rows)}"))
     print(f"{len(rows) - len(todo)} already downloaded, {len(todo)} to go", flush=True)
     if todo:
         print(f"Downloading {min(len(todo), a.workers)} at a time. The first song can take a minute.", flush=True)
     failed, limited = [], False
-    start = time.monotonic()
+    board = Board(len(todo))
     with ThreadPoolExecutor(a.workers) as pool:
-        futures = [pool.submit(song, row, dest, covers, label, track) for row, dest, label, track in todo]
-        for done, fut in enumerate(as_completed(futures), 1):
-            try:
-                if (r := fut.result()):
-                    failed.append(r)
-            except RateLimited:
-                limited = True
-                pool.shutdown(cancel_futures=True)
-                break
-            except Exception as e:  # one broken song (cover/lyrics/ffmpeg) must not stop the playlist
-                print("  error:", e, flush=True)
-            print(progress(done, len(todo), time.monotonic() - start), flush=True)
+        futures = {pool.submit(song, row, dest, covers, name, track, board): name for row, dest, name, track in todo}
+        try:
+            for fut in as_completed(futures):
+                name = futures[fut]
+                try:
+                    miss, line = fut.result()
+                    if miss:
+                        failed.append(miss)
+                except RateLimited:
+                    limited = True
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    break
+                except Exception as e:  # one broken song (cover/lyrics/ffmpeg) must not stop the playlist
+                    line = f"✗ {name}  (error: {e})"
+                board.finish(name, line)
+        finally:
+            board.close()
     write_m3u(os.path.join(out, f"{stem}.m3u8"), rows, out, skip)
     if failed:
         with open(os.path.join(out, "failed.txt"), "w") as f:
