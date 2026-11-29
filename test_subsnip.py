@@ -26,3 +26,10 @@ assert exact.clean(rows, d, {"W - z": "Mine - z"}) == ["Old - y.mp3"]          #
 assert sorted(os.listdir(os.path.join(d, "removed"))) == ["Old - y.lrc", "Old - y.mp3"]
 assert sorted(os.listdir(d)) == ["A - x.lrc", "A - x.mp3", "Mine - z.mp3", "notes.txt", "removed"]
 print("ok clean")
+home = os.path.expanduser("~")
+assert exact.clean_path("  '/a/my playlist.csv' ") == "/a/my playlist.csv"          # dragged, quoted
+assert exact.clean_path("/a/my\\ playlist.csv") == "/a/my playlist.csv"              # dragged, escaped
+assert exact.clean_path("file:///a/my%20playlist.csv") == "/a/my playlist.csv"       # dragged from some file managers
+assert exact.clean_path("~/Music") == os.path.join(home, "Music") and exact.clean_path("") == ""
+assert exact.csv_problem("/nope.csv").startswith("no such file")
+print("ok paths")

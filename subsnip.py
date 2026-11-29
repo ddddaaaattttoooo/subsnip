@@ -152,8 +152,10 @@ REQUIRED = {"Track URI", "Track Name", "Album Name", "Artist Name(s)", "Release 
 HELP = """\
 subsnip: your playlist as the exact same songs, in 320k MP3.
 
+Just run "subsnip" and it asks where the music should go and for your playlist file.
+
 commands:
-  download CSV [FOLDER]   download the playlist (skips songs you already have)
+  download [CSV] [FOLDER] download the playlist (skips songs you already have)
   check CSV [FOLDER]      compare tags and covers with the playlist, change nothing
   retag CSV [FOLDER]      rewrite tags, cover and lyrics (audio untouched)
   clean CSV [FOLDER]      move songs no longer in the playlist to FOLDER/removed
@@ -188,8 +190,44 @@ def clean(rows, out, skip):
     return gone
 
 
+def clean_path(text):
+    """Path as typed or dragged into a terminal: strips quotes, file:// and backslash-escaped spaces."""
+    t = text.strip()
+    if len(t) > 1 and t[0] == t[-1] and t[0] in "'\"":
+        t = t[1:-1]
+    elif os.name != "nt":
+        t = re.sub(r"\\(.)", r"\1", t)  # "my\ playlist.csv" -> "my playlist.csv"
+    if t.startswith("file://"):
+        t = urllib.parse.unquote(t[7:])
+    return os.path.expanduser(t)
+
+
+def csv_problem(path):
+    """Why path can't be used as the playlist, or None if it's a valid Exportify CSV."""
+    if not os.path.isfile(path):
+        return f"no such file: {path}"
+    with open(path, encoding="utf-8-sig") as f:
+        missing = REQUIRED - set(next(csv.reader(f), []))
+    if missing:
+        return f"{path} is not an Exportify CSV (missing: {', '.join(sorted(missing))}). Export it at https://exportify.net"
+    return None
+
+
+def ask_paths():
+    """Interactive mode: ask for the music folder first, then the playlist CSV."""
+    print("Where should the music go? Type or drag a folder here.")
+    folder = clean_path(input("Folder (Enter for ~/Music/<playlist name>): "))
+    print("\nNow your playlist file from exportify.net. Type or drag the .csv here.")
+    while True:
+        path = clean_path(input("Playlist CSV: "))
+        problem = csv_problem(path) if path else "please give the .csv file"
+        if not problem:
+            return path, folder or None
+        print(f"  {problem}")
+
+
 def main():
-    p = argparse.ArgumentParser(prog="subsnip", usage="subsnip {download,check,retag,clean} CSV [FOLDER]",
+    p = argparse.ArgumentParser(prog="subsnip", usage="subsnip [{download,check,retag,clean} [CSV] [FOLDER]]",
                                 description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter, add_help=False)
     p.add_argument("-h", "--help", action="help", help=argparse.SUPPRESS)
     p.add_argument("-V", "--version", action="version", version=f"subsnip {__version__}", help=argparse.SUPPRESS)
@@ -199,19 +237,25 @@ def main():
                        ("retag", "rewrite tags, cover and lyrics"),
                        ("clean", "move songs no longer in the playlist to FOLDER/removed")]:
         c = cmds[name] = sub.add_parser(name, help=text, description=text)
-        c.add_argument("csv", help="playlist CSV from exportify.net")
+        c.add_argument("csv", nargs="?", help="playlist CSV from exportify.net (asked for if left out)")
         c.add_argument("folder", nargs="?", help="music folder (default ~/Music/<csv name>)")
     d = cmds["download"]
     d.add_argument("--workers", type=int, default=3, help="songs downloaded at once (default 3; more hits YouTube rate limits sooner)")
     a = p.parse_args()
+    if not a.cmd and sys.stdin.isatty():  # plain "subsnip": guided download
+        a = argparse.Namespace(cmd="download", csv=None, folder=None, workers=3)
     if not a.cmd:
         sys.exit(HELP)
-    if not os.path.isfile(a.csv):
-        sys.exit(f"subsnip: no such file: {a.csv}")
-    with open(a.csv, encoding="utf-8-sig") as f:
-        missing = REQUIRED - set(next(csv.reader(f), []))
-    if missing:
-        sys.exit(f"subsnip: {a.csv} is not an Exportify CSV (missing: {', '.join(sorted(missing))}). Export it at https://exportify.net")
+    if not a.csv:
+        if not sys.stdin.isatty():
+            sys.exit("subsnip: give the playlist CSV, e.g. subsnip download my_playlist.csv")
+        try:
+            a.csv, a.folder = ask_paths()
+        except (EOFError, KeyboardInterrupt):
+            sys.exit("\ncancelled")
+        print()
+    elif (problem := csv_problem(a.csv)):
+        sys.exit(f"subsnip: {problem}")
     for tool in ["ffmpeg", "ffprobe"] + (["node"] if a.cmd == "download" else []):
         if not shutil.which(tool):
             sys.exit(f"subsnip: {tool} not found. Install it first (see README, Requirements)")

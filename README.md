@@ -61,27 +61,28 @@ done
 
 **Step 2: Get your playlist file.** Go to [exportify.net](https://exportify.net) and click **Export** next to your playlist. You get a `.csv` file in your Downloads folder, e.g. `my_playlist.csv`.
 
-**Step 3: Download the songs.** Open a terminal and type `subsnip download`, a space, and the path to that file:
+**Step 3: Download the songs.** Open a terminal and type:
 
 ```sh
-subsnip download ~/Downloads/my_playlist.csv
+subsnip
 ```
 
-> **Tip:** type `subsnip download ` (with the space), then drag the `.csv` file into the terminal window. The path fills in for you.
+It asks two things:
 
-The songs go to `Music/my_playlist` in your home folder.
+```
+Where should the music go? Type or drag a folder here.
+Folder (Enter for ~/Music/<playlist name>): /run/media/you/PLAYER/MUSIC
 
-**Want them somewhere else?** Add the folder at the end:
+Now your playlist file from exportify.net. Type or drag the .csv here.
+Playlist CSV: ~/Downloads/my_playlist.csv
+```
 
-| Where | Command |
-|---|---|
-| Any folder (Linux / macOS) | `subsnip download my_playlist.csv ~/Music/car` |
-| Any folder (Windows) | `subsnip download my_playlist.csv D:\Music\car` |
-| Straight onto your MP3 player (Linux) | `subsnip download my_playlist.csv /run/media/you/PLAYER/MUSIC` |
-| Straight onto your MP3 player (macOS) | `subsnip download my_playlist.csv /Volumes/PLAYER/MUSIC` |
-| Straight onto your MP3 player (Windows) | `subsnip download my_playlist.csv E:\MUSIC` |
+1. **The folder:** type or drag any folder, even your MP3 player itself (e.g. `E:\MUSIC` on Windows, `/Volumes/PLAYER/MUSIC` on macOS). Or just press Enter to use `Music/<playlist name>` in your home folder. If the folder doesn't exist yet, subsnip creates it.
+2. **The playlist:** drag the `.csv` file into the terminal window, or type its path, and press Enter.
 
-Replace `PLAYER` / `E:` with your player's name or drive letter. If the folder doesn't exist yet, subsnip creates it.
+Then it downloads everything.
+
+> **Prefer one line?** `subsnip download my_playlist.csv FOLDER` does the same without asking, e.g. `subsnip download ~/Downloads/my_playlist.csv D:\Music\car`.
 
 **Step 4: Done.** If the songs went to your computer, copy the folder to your player. Run the same command again any time you add songs to the playlist: only the new ones are downloaded, as long as you use the same folder.
 
@@ -146,13 +147,15 @@ python3 subsnip.py -h
 ## Usage
 
 ```sh
-subsnip [operation] [CSV] [FOLDER]
+subsnip                               # asks for the folder and the playlist
+subsnip [operation] [CSV] [FOLDER]    # or give them directly
 ```
 
 `CSV` is your playlist exported with [Exportify](https://exportify.net). `FOLDER` defaults to `~/Music/<csv name>`.
 
 | Operation | What it does |
 |---|---|
+| `subsnip` | Asks where the music should go, then for your playlist, and downloads it. |
 | `subsnip download my_playlist.csv` | Downloads every song, skipping songs you already have. `--workers N` sets how many at once (default 3). |
 | `subsnip check my_playlist.csv` | Compares every song's tags and cover with the playlist. Changes nothing. |
 | `subsnip retag my_playlist.csv` | Rewrites tags, cover and lyrics. The audio is untouched. |
