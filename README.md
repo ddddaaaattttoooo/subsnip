@@ -28,11 +28,16 @@ Your playlists on any MP3 player: the official recordings, with proper names, al
   <a href="#quick-start">Quick start</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#usage">Usage</a> ·
+  <a href="#web-ui">Web UI</a> ·
   <a href="#how-matching-works">How matching works</a> ·
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
 ---
+
+<p align="center">
+  <img src="assets/subsnip-ad.gif" width="720" alt="subsnip in the terminal and in the browser">
+</p>
 
 ```
 $ subsnip download ~/Downloads/my_playlist.csv
@@ -60,7 +65,7 @@ Downloading 3 at a time. The first song can take a minute.
 
 **Step 1: Install subsnip.** Install FFmpeg and Node.js, then run `pip install subsnip`. Full steps in [Installation](#installation).
 
-**Step 2: Get your playlist file.** Go to [exportify.net](https://exportify.net) and click **Export** next to your playlist. You get a `.csv` file in your Downloads folder, e.g. `my_playlist.csv`.
+**Step 2: Get your playlist file, or just copy a link.** For a whole playlist, go to [exportify.net](https://exportify.net) and click **Export** next to it. You get a `.csv` file in your Downloads folder, e.g. `my_playlist.csv`. For an album, EP, single, song or a playlist under 100 songs, copying its Spotify link is enough.
 
 **Step 3: Download the songs.** Open a terminal and type:
 
@@ -71,20 +76,22 @@ subsnip
 It asks two things:
 
 ```
-Your playlist file from exportify.net (opening it in your browser).
-Click Export next to your playlist, then type or drag the .csv here.
-Playlist CSV: ~/Downloads/my_playlist.csv
+Paste a Spotify link (album, EP, single, or a playlist under 100 songs),
+or your playlist file from exportify.net (opening it in your browser): click Export, then drag the .csv here.
+Spotify link or playlist CSV: ~/Downloads/my_playlist.csv
 
 Where should the music go? Type or drag a folder here.
 Folder (Enter for /home/you/Music/my_playlist): /run/media/you/PLAYER/MUSIC
 ```
 
-1. **The playlist:** Exportify opens in your browser. Click **Export** next to your playlist, then drag the `.csv` file into the terminal window (or type its path) and press Enter.
+1. **The playlist:** paste a Spotify link, or click **Export** next to your playlist on Exportify (it opens in your browser), then drag the `.csv` file into the terminal window (or type its path) and press Enter.
 2. **The folder:** type or drag any folder, even your MP3 player itself (e.g. `E:\MUSIC` on Windows, `/Volumes/PLAYER/MUSIC` on macOS). Or just press Enter to use `Music/<playlist name>` in your home folder. If the folder doesn't exist yet, subsnip creates it.
 
 Then it downloads everything and opens the folder when it's done.
 
-> **Prefer one line?** `subsnip download my_playlist.csv FOLDER` does the same without asking, e.g. `subsnip download ~/Downloads/my_playlist.csv D:\Music\car`.
+> **Prefer one line?** `subsnip download my_playlist.csv FOLDER` does the same without asking, e.g. `subsnip download ~/Downloads/my_playlist.csv D:\Music\car` or `subsnip download https://open.spotify.com/album/...`.
+>
+> **Prefer your browser?** Type `subsnip web`. See [Web UI](#web-ui).
 
 **Step 4: Done.** If the songs went to your computer, copy the folder to your player. Run the same command again any time you add songs to the playlist: only the new ones are downloaded, as long as you use the same folder.
 
@@ -153,12 +160,14 @@ subsnip                               # asks for the playlist and the folder
 subsnip [operation] [CSV] [FOLDER]    # or give them directly
 ```
 
-`CSV` is your playlist exported with [Exportify](https://exportify.net). `FOLDER` defaults to `~/Music/<csv name>`.
+`CSV` is your playlist exported with [Exportify](https://exportify.net), or a Spotify link (album, EP, single, song, or a playlist under 100 songs; `download` only). `FOLDER` defaults to `~/Music/<csv, album or playlist name>`.
 
 | Operation | What it does |
 |---|---|
 | `subsnip` | Asks for your playlist, then where the music should go, downloads it and opens the folder. |
-| `subsnip download my_playlist.csv` | Downloads every song, showing the songs in progress, a progress bar and the time left. Skips songs you already have. `--workers N` sets how many at once (default 3). |
+| `subsnip download my_playlist.csv` | Downloads every song, showing the songs in progress, a progress bar and the time left. Skips songs you already have. `--workers N` sets how many at once (default 3), `--bitrate 128\|192\|256\|320` the MP3 quality (default 320), `--no-lyrics` skips lyrics. |
+| `subsnip download https://open.spotify.com/album/...` | The same from a Spotify link. No Spotify account or developer key needed. |
+| `subsnip web` | Opens subsnip in your browser. See [Web UI](#web-ui). |
 | `subsnip check my_playlist.csv` | Compares every song's tags and cover with the playlist. Changes nothing. |
 | `subsnip retag my_playlist.csv` | Rewrites tags, cover and lyrics. The audio is untouched. |
 | `subsnip clean my_playlist.csv` | Moves songs you removed from the playlist (and their lyrics) to `FOLDER/removed`. |
@@ -187,6 +196,20 @@ Some Artist - Some Song
 # use my own file instead (it takes this song's place in the playlist)
 Other Artist - Other Song = My Artist - My Version
 ```
+
+## Web UI
+
+```sh
+subsnip web
+```
+
+subsnip opens in your browser. It runs only on your own computer (at `http://127.0.0.1:47321`), and other websites can't control it. Keep the terminal open while it downloads; Ctrl+C quits.
+
+1. **Drop your Exportify CSV or paste a Spotify link**, and choose where the music goes with the built-in folder browser.
+2. **Choose the songs.** Every song is listed with its album art. Untick the ones you don't want; songs already in the folder are greyed out. Pick the quality (128 to 320 kbps), how many songs download at once, and whether to get lyrics.
+3. **Watch it download.** Songs in progress with their step, a progress bar with the time left, and the finished list. You can stop at any time (finished songs are kept), queue more downloads, and retry the songs that weren't found.
+
+It remembers your folder, settings and recent downloads, and shows a desktop notification when a download finishes in the background. Pick from 19 themes in the corner, from Light, Dark and AMOLED to Frutiger Aero, XP Luna, Aqua Gel, Classic 98, Synthwave and Matrix.
 
 ## How matching works
 
@@ -253,6 +276,8 @@ python3 test_subsnip.py
 Made by [ddddaaaattttoooo](https://gitlab.com/ddddaaaattttoooo).
 
 Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp), [mutagen](https://github.com/quodlibet/mutagen), [FFmpeg](https://ffmpeg.org), [LRCLIB](https://lrclib.net) and [Exportify](https://exportify.net). Inspired by [spotDL](https://github.com/spotDL/spotify-downloader).
+
+Web UI: brand icons from [Simple Icons](https://simpleicons.org) (CC0); finish sound "Microwave Done SFX" by mrstokes302 on [Pixabay](https://pixabay.com) (Pixabay Content License).
 
 ## License
 

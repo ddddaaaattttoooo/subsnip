@@ -84,10 +84,10 @@ def lrc_lines(synced):
             for m, sec, t in re.findall(r"^\[(\d+):(\d+(?:\.\d+)?)\](.*)$", synced, re.M)]
 
 
-def add_lyrics(row, path):
+def add_lyrics(row, path, fetch=True):
     """ISRC/label/genre/explicit tags, plain lyrics (players without synced lyrics),
     embedded synced lyrics (SYLT) and a synced .lrc next to the MP3 (most players with synced lyrics)."""
-    synced, plain = lyrics(row)
+    synced, plain = lyrics(row) if fetch else (None, None)  # fetch=False: tags only, no lyrics lookup
     tags = ID3(path)
     for frame, value in [(TSRC, row.get("ISRC")), (TPUB, row.get("Record Label")), (TCON, row.get("Genres"))]:
         if (value or "").strip():
@@ -105,7 +105,7 @@ def add_lyrics(row, path):
     return bool(synced), bool(plain or synced)
 
 
-def tag(row, src, dest, tmpdir, track=None):
+def tag(row, src, dest, tmpdir, track=None, with_lyrics=True):
     """Write src audio to dest with Spotify tags and album cover (src may equal dest).
     track: "n/total", the song's place in the playlist, so players that ignore .m3u8 still play in order."""
     title, artists = row_info(row)
@@ -122,7 +122,7 @@ def tag(row, src, dest, tmpdir, track=None):
         out,
     ], check=True)
     os.replace(out, dest)
-    return add_lyrics(row, dest)
+    return add_lyrics(row, dest, with_lyrics)
 
 
 def check(row, path, tmpdir):

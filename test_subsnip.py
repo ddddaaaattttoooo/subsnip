@@ -36,3 +36,27 @@ print("ok paths")
 assert exact.progress(1, 4, 60) == "  [██████░░░░░░░░░░░░░░░░░░] 1/4 · about 3 min left"
 assert exact.progress(9, 10, 90).endswith("about 10 s left") and exact.progress(5, 5, 10).endswith("5/5 · done")
 print("ok progress")
+m = lambda l: exact.SPOTIFY.search(l) and exact.SPOTIFY.search(l).groups()
+assert m("https://open.spotify.com/album/4yP0hdKOZPNshxUOjY0cZj?si=abc") == ("album", "4yP0hdKOZPNshxUOjY0cZj")
+assert m("https://open.spotify.com/intl-de/track/3QFInJAm9eyaho5vBzxInN") == ("track", "3QFInJAm9eyaho5vBzxInN")
+assert m("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M") == ("playlist", "37i9dQZF1DXcBWIGoYBM5M")
+assert not m("https://open.spotify.com/artist/1Xyo4u8uXC1ZmMpatF05PJ") and not m("my_playlist.csv")
+print("ok links")
+import subsnip_web, threading, http.server, urllib.request, json
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), subsnip_web.Handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_port}"
+def get(path, token=None):
+    try:
+        return urllib.request.urlopen(urllib.request.Request(base + path, headers={"X-Token": token} if token else {})).status
+    except urllib.error.HTTPError as e:
+        return e.code
+assert get("/api/status") == 403 and get("/api/status", "wrong") == 403      # other sites can't use the API
+assert get("/api/status", subsnip_web.TOKEN) == 200 and get("/") == 200
+d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, "Music")); os.mkdir(os.path.join(d, ".hidden"))
+assert subsnip_web.list_dirs(d)["dirs"] == ["Music"]
+srv.shutdown()
+print("ok web")
+import subsnip_sound
+assert subsnip_sound.DONE_MP3[:3] in (b"ID3", b"\xff\xfb", b"\xff\xf3") or subsnip_sound.DONE_MP3[0] == 0xff
+print("ok sound")
