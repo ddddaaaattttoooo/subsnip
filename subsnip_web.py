@@ -2,10 +2,10 @@
 import http.server, json, os, secrets, tempfile, threading, time, urllib.parse, urllib.request
 import subsnip
 
-# three separate secrets: the one-time KEY opens the page once and is swapped for the SESSION cookie;
-# TOKEN lives only in the page and must come with every API call, so a leaked cookie alone can't drive the server
+# the one-time KEY (in a private launch file) opens the page once; only that page load gets TOKEN, which the page keeps
+# in this address's own browser storage and sends with every API call. No cookies: other local users, programs or
+# sites on other ports have no way to get TOKEN.
 TOKEN = secrets.token_urlsafe(16)
-SESSION = secrets.token_urlsafe(16)
 KEY = {"value": secrets.token_urlsafe(16), "used": False}
 JOB = {"state": "idle"}
 PREVIEW = {}  # read playlists: id -> (name, rows), so the song picker, the download and "try again" use the same list
@@ -62,9 +62,9 @@ def run_queue():
 
 def run_job(pid, name, idx, folder, own_folder, workers, bitrate, lyrics):
     subsnip.CANCEL.clear()
-    rows = [PREVIEW[pid][1][i] for i in idx]
     out = out_dir(name, folder, own_folder)
     try:
+        rows = [PREVIEW[pid][1][i] for i in idx]
         with LOCK:
             JOB.update(state="running", message="Starting…", finished=[], active={}, done=0, total=len(rows),
                        start=time.monotonic(), out=out, name=name, retry=None)
@@ -74,7 +74,7 @@ def run_job(pid, name, idx, folder, own_folder, workers, bitrate, lyrics):
         missing = [i for i in missing if "{} - {}".format(subsnip.retag.row_info(PREVIEW[pid][1][i])[1][0],
                                                           subsnip.retag.row_info(PREVIEW[pid][1][i])[0]) not in skip]
         with LOCK:
-            JOB["retry"] = {"id": pid, "songs": missing} if missing else None
+            JOB["retry"] = {"id": pid, "songs": missing, "folder": folder, "own_folder": own_folder} if missing else None
         if subsnip.CANCEL.is_set():
             with LOCK:
                 return JOB.update(state="stopped", active={},
@@ -109,41 +109,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def cookie_name(self):
-        return f"subsnip{self.server.server_port}"  # cookies aren't separated by port, so the name is
-
-    def has_cookie(self):
-        cookies = dict(c.strip().split("=", 1) for c in (self.headers.get("Cookie") or "").split(";") if "=" in c)
-        return secrets.compare_digest(cookies.get(self.cookie_name(), ""), SESSION)
-
     def key_ok(self):
         k = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k", [""])[0]
         return not KEY["used"] and secrets.compare_digest(k, KEY["value"])
 
     def allowed(self):
-        # Host check stops DNS rebinding. The page is only served to the browser that was opened with the one-time key
-        # (it then holds an HttpOnly cookie), so other local users or programs can't read the API token from it.
+        # Host check stops DNS rebinding; API calls need TOKEN, which only the page opened with the one-time key received
         if not self.path.startswith("/") or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
             return False
-        path = urllib.parse.urlparse(self.path).path
-        if path.startswith("/api/"):
-            return secrets.compare_digest(self.headers.get("X-Token") or "", TOKEN) and self.has_cookie()
-        if path == "/" and self.key_ok():
-            return True
-        return self.has_cookie()
+        if urllib.parse.urlparse(self.path).path.startswith("/api/"):
+            return secrets.compare_digest(self.headers.get("X-Token") or "", TOKEN)
+        return True  # the page, sound and covers hold no secrets
 
     def do_GET(self):
         if not self.allowed():
             return self.send({"error": "forbidden"}, code=403)
         url = urllib.parse.urlparse(self.path)
-        if url.path == "/" and self.key_ok():  # opened with the key: use it up, swap it for the cookie, drop it from the address bar
-            KEY["used"] = True
-            self.send_response(302)
-            self.send_header("Set-Cookie", f"{self.cookie_name()}={SESSION}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400")  # Lax: sent on the redirect that starts from the launch file; the API still needs the in-page token
-            self.send_header("Location", "/")
-            return self.end_headers()
         if url.path == "/":
-            return self.send(PAGE.replace("__TOKEN__", TOKEN).replace("__HOME__", json.dumps(os.path.expanduser("~/Music"))), "text/html")
+            token = ""
+            if self.key_ok():  # the one launch: hand over TOKEN once
+                KEY["used"] = True
+                token = TOKEN
+            return self.send(PAGE.replace("__TOKEN__", token).replace("__HOME__", json.dumps(os.path.expanduser("~/Music"))), "text/html")
         if url.path == "/done.mp3":
             import subsnip_sound
             self.send_response(200)
@@ -219,8 +206,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not rows:
                 return self.send({"error": "no songs found"})
             pid = secrets.token_hex(8)
-            while len(PREVIEW) >= 20:  # keep the latest lists only
-                PREVIEW.pop(next(iter(PREVIEW)))
+            with LOCK:  # keep the latest lists, but never one a queued download or "try again" still needs
+                needed = {j["pid"] for j in QUEUE} | {(JOB.get("retry") or {}).get("id")}
+                for old in [k for k in PREVIEW if k not in needed][:max(0, len(PREVIEW) - 19)]:
+                    PREVIEW.pop(old)
             PREVIEW[pid] = (name, rows)
             out = out_dir(name, os.path.expanduser(body.get("folder") or "~/Music"), body.get("own_folder", True))
             skip = subsnip.retag.load_skip(out) if os.path.isdir(out) else {}
@@ -258,6 +247,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send({"error": "not found"}, code=404)
 
 
+def launch_page(target):
+    # a full document, so file managers detect HTML (a bare <meta> line is read as text/plain and opens in a text app)
+    return (f'<!doctype html>\n<html><head><meta charset="utf-8"><title>subsnip</title>'
+            f'<meta http-equiv="refresh" content="0;url={target}"></head><body><a href="{target}">Open subsnip</a></body></html>\n')
+
+
 def serve(open_browser=True):
     try:
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
@@ -270,7 +265,7 @@ def serve(open_browser=True):
         # the key goes through a file only you can read, not the command line other users can see
         fd, launch = tempfile.mkstemp(suffix=".html", prefix="subsnip-")
         with os.fdopen(fd, "w") as f:
-            f.write(f'<meta http-equiv="refresh" content="0;url={url}?k={KEY["value"]}">')
+            f.write(launch_page(f"{url}?k={KEY['value']}"))
         threading.Timer(0.3, subsnip.open_folder, [launch]).start()  # quietly, like the guided mode
         threading.Timer(60, lambda: os.path.exists(launch) and os.remove(launch)).start()
     try:
@@ -774,7 +769,10 @@ PAGE = r"""<!doctype html>
 </dialog>
 
 <script>
-const TOKEN = "__TOKEN__";
+// TOKEN arrives once (the launch link); keep it in this address's own storage so reloads and new tabs keep working
+const TOKEN = (() => { const key = "subsnip-token-" + location.port, given = "__TOKEN__";
+  if (given) { localStorage.setItem(key, given); history.replaceState(null, "", "/"); return given; }
+  return localStorage.getItem(key) || ""; })();
 // theme: saved in this browser; empty = follow the system
 const applyTheme = t => { t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; rain(t === "matrix"); };
 // Matrix theme: falling code on a canvas behind the page
@@ -803,8 +801,11 @@ function rain(on) {
 }
 applyTheme(localStorage.getItem("subsnip-theme") || "");
 const $ = id => document.getElementById(id);
+const locked = () => { if ($("locked")) return; document.querySelector("main").insertAdjacentHTML("afterbegin",
+  '<p class="panel error" id="locked" role="alert">This tab can\'t talk to subsnip. Run <code>subsnip web</code> again; it opens a fresh tab that works.</p>'); };
 const api = (path, body) => fetch(path, body === undefined ? { headers: { "X-Token": TOKEN } } :
-  { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
+  { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) })
+  .then(r => { if (r.status === 403) { locked(); throw new Error("locked"); } return r.json(); });
 const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // theme menu: hover or arrow to a theme to preview it, click to keep it
@@ -954,7 +955,7 @@ const poll = () => { polling = true; api("/api/status").then(j => {
   if (!over || queue.length) setTimeout(poll, 700); else polling = false;
 }, () => { polling = false; }); };
 let retryJob = null;
-$("retry").onclick = () => retryJob && api("/api/start", { id: retryJob.id, songs: retryJob.songs, folder, own_folder: $("ownFolder").checked,
+$("retry").onclick = () => retryJob && api("/api/start", { id: retryJob.id, songs: retryJob.songs, folder: retryJob.folder, own_folder: retryJob.own_folder,
   lyrics: $("lyrics").checked, bitrate: $("bitrate").value, workers: +$("workers").value }).then(r => { if (!r.error) showRun(); else alert(r.error); });
 $("open").onclick = () => api("/api/open", {});
 $("stop").onclick = () => { $("stop").disabled = true; $("stop").textContent = "Stopping…"; api("/api/stop", {}); };

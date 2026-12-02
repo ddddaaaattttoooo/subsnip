@@ -46,25 +46,23 @@ import subsnip_web, threading, http.server, urllib.request, json
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), subsnip_web.Handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_port}"
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
-        return None
-def get(path, token=None, cookie=None):
-    h = {**({"X-Token": token} if token else {}), **({"Cookie": f"subsnip{srv.server_port}={cookie}"} if cookie else {})}
+def get(path, token=None, host=None):
+    h = {**({"X-Token": token} if token else {}), **({"Host": host} if host else {})}
     try:
-        return urllib.request.build_opener(NoRedirect).open(urllib.request.Request(base + path, headers=h)).status
+        r = urllib.request.urlopen(urllib.request.Request(base + path, headers=h))
+        return r.status, r.read().decode()
     except urllib.error.HTTPError as e:
-        return e.code
-T, S, K = subsnip_web.TOKEN, subsnip_web.SESSION, subsnip_web.KEY["value"]
-assert len({T, S, K}) == 3                                                   # three separate secrets
-assert get("/api/status") == 403 and get("/api/status", "wrong") == 403      # other sites can't use the API
-assert get("/") == 403 and get("/api/status", T) == 403                     # no cookie: other local users can't read the page or use the API
-assert get("/?k=wrong") == 403 and get(f"/?k={K}") == 302                   # the browser opened with the key gets the cookie
-assert get(f"/?k={K}") == 403                                                # the key works only once
-assert get("/", cookie=S) == 200 and get("/api/status", T, S) == 200
-assert get("/api/status", S, S) == 403 and get("/api/status", T, T) == 403  # cookie and token are not interchangeable
+        return e.code, ""
+T, K = subsnip_web.TOKEN, subsnip_web.KEY["value"]
+assert get("/api/status")[0] == 403 and get("/api/status", "wrong")[0] == 403  # no token: other sites and programs can't use the API
+assert get("/api/status", T, host="evil.example:80")[0] == 403                 # DNS rebinding refused
+assert T not in get("/")[1] and T not in get("/?k=wrong")[1]                   # the page alone never reveals the token
+assert T in get(f"/?k={K}")[1] and T not in get(f"/?k={K}")[1]                 # the launch key hands it over exactly once
+assert get("/api/status", T)[0] == 200
 d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, "Music")); os.mkdir(os.path.join(d, ".hidden"))
 assert subsnip_web.list_dirs(d)["dirs"] == ["Music"]
+lp = subsnip_web.launch_page("http://127.0.0.1:1/?k=x")
+assert lp.startswith("<!doctype html>") and "<html>" in lp and "url=http://127.0.0.1:1/?k=x" in lp  # detected as HTML, not text
 srv.shutdown()
 print("ok web")
 import subsnip_sound
