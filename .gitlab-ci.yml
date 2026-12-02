@@ -14,5 +14,5 @@ discord_notify:
   script:
     - |
       jq -n --arg p "$CI_PROJECT_TITLE" --arg t "$CI_COMMIT_TAG" --arg u "$CI_PROJECT_URL/-/releases/$CI_COMMIT_TAG" \
-        '{username:"GitLab",embeds:[{title:"\($p) \($t) is out!",url:$u,description:"Your playlists on any MP3 player: official recordings with tags, cover art and synced lyrics.\n`pip install subsnip`",color:3447003}]}' \
+        '{username:"GitLab",embeds:[{title:"Also updated on GitLab!",url:$u,description:"\($p) \($t) is now on GitLab.",color:16556326}]}' \
         | curl -fsS -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK"
