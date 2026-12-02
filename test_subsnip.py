@@ -59,6 +59,8 @@ assert get("/api/status", T, host="evil.example:80")[0] == 403                 #
 assert T not in get("/")[1] and T not in get("/?k=wrong")[1]                   # the page alone never reveals the token
 assert T in get(f"/?k={K}")[1] and T not in get(f"/?k={K}")[1]                 # the launch key hands it over exactly once
 assert get("/api/status", T)[0] == 200
+fr = urllib.request.urlopen(base + "/").headers
+assert fr["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in fr["Content-Security-Policy"]  # can't be framed
 d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, "Music")); os.mkdir(os.path.join(d, ".hidden"))
 assert subsnip_web.list_dirs(d)["dirs"] == ["Music"]
 lp = subsnip_web.launch_page("http://127.0.0.1:1/?k=x")
