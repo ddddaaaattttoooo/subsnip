@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/logo-dark.png">
-    <img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/logo.png" width="420" alt="subsnip">
-  </picture>
+  <img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/logo.png" width="420" alt="subsnip">
 </p>
 
 <h3 align="center"><i>Snip it. Keep it.</i></h3>
