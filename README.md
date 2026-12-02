@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/logo.png" width="160" alt="subsnip logo">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/logo-dark.png">
+    <img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/logo.png" width="420" alt="subsnip">
+  </picture>
 </p>
-
-<h1 align="center">subsnip</h1>
 
 <h3 align="center"><i>Snip it. Keep it.</i></h3>
 
@@ -36,7 +37,7 @@ Your playlists on any MP3 player: the official recordings, with proper names, al
 ---
 
 <p align="center">
-  <img src="assets/subsnip-ad.gif" width="720" alt="subsnip in the terminal and in the browser">
+  <img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/subsnip-ad.gif" width="720" alt="subsnip in the terminal and in the browser">
 </p>
 
 ```
