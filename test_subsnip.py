@@ -46,13 +46,20 @@ import subsnip_web, threading, http.server, urllib.request, json
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), subsnip_web.Handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_port}"
-def get(path, token=None):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+def get(path, token=None, cookie=None):
+    h = {**({"X-Token": token} if token else {}), **({"Cookie": f"subsnip={cookie}"} if cookie else {})}
     try:
-        return urllib.request.urlopen(urllib.request.Request(base + path, headers={"X-Token": token} if token else {})).status
+        return urllib.request.build_opener(NoRedirect).open(urllib.request.Request(base + path, headers=h)).status
     except urllib.error.HTTPError as e:
         return e.code
+T = subsnip_web.TOKEN
 assert get("/api/status") == 403 and get("/api/status", "wrong") == 403      # other sites can't use the API
-assert get("/api/status", subsnip_web.TOKEN) == 200 and get("/") == 200
+assert get("/") == 403 and get("/api/status", T) == 403                     # no cookie: other local users can't read the page or use the API
+assert get(f"/?k={T}") == 302 and get("/?k=wrong") == 403                   # the browser opened with the key gets the cookie
+assert get("/", cookie=T) == 200 and get("/api/status", T, T) == 200
 d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, "Music")); os.mkdir(os.path.join(d, ".hidden"))
 assert subsnip_web.list_dirs(d)["dirs"] == ["Music"]
 srv.shutdown()

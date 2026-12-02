@@ -105,15 +105,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def has_cookie(self):
+        cookies = dict(c.strip().split("=", 1) for c in (self.headers.get("Cookie") or "").split(";") if "=" in c)
+        return secrets.compare_digest(cookies.get("subsnip", ""), TOKEN)
+
     def allowed(self):
-        # Host check stops DNS rebinding; the token header stops other sites (they can't read it or send custom headers)
-        host_ok = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
-        return host_ok and (not self.path.startswith("/api/") or self.headers.get("X-Token") == TOKEN)
+        # Host check stops DNS rebinding. The page is only served to the browser that was opened with the one-time key
+        # (it then holds an HttpOnly cookie), so other local users or programs can't read the API token from it.
+        if not self.path.startswith("/") or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+            return False
+        path = urllib.parse.urlparse(self.path).path
+        if path.startswith("/api/"):
+            return secrets.compare_digest(self.headers.get("X-Token") or "", TOKEN) and self.has_cookie()
+        if path == "/" and secrets.compare_digest(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k", [""])[0], TOKEN):
+            return True
+        return self.has_cookie()
 
     def do_GET(self):
         if not self.allowed():
             return self.send({"error": "forbidden"}, code=403)
         url = urllib.parse.urlparse(self.path)
+        if url.path == "/" and url.query:  # opened with the key: swap it for a cookie and drop it from the address bar
+            self.send_response(302)
+            self.send_header("Set-Cookie", f"subsnip={TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400")
+            self.send_header("Location", "/")
+            return self.end_headers()
         if url.path == "/":
             return self.send(PAGE.replace("__TOKEN__", TOKEN).replace("__HOME__", json.dumps(os.path.expanduser("~/Music"))), "text/html")
         if url.path == "/done.mp3":
@@ -235,7 +251,7 @@ def serve(open_browser=True):
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:  # already running, or the port is taken: any free port (settings then start fresh)
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    url = f"http://127.0.0.1:{srv.server_port}/"
+    url = f"http://127.0.0.1:{srv.server_port}/?k={TOKEN}"  # one-time key: only this browser gets in
     print(f"subsnip is open in your browser: {url}\nKeep this window open while it downloads. Ctrl+C to quit.", flush=True)
     if open_browser:
         threading.Timer(0.3, subsnip.open_folder, [url]).start()  # quietly, like the guided mode
