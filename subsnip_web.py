@@ -2,7 +2,11 @@
 import http.server, json, os, secrets, tempfile, threading, time, urllib.parse, urllib.request
 import subsnip
 
-TOKEN = secrets.token_urlsafe(16)  # API calls must carry it, so other websites can't drive this server
+# three separate secrets: the one-time KEY opens the page once and is swapped for the SESSION cookie;
+# TOKEN lives only in the page and must come with every API call, so a leaked cookie alone can't drive the server
+TOKEN = secrets.token_urlsafe(16)
+SESSION = secrets.token_urlsafe(16)
+KEY = {"value": secrets.token_urlsafe(16), "used": False}
 JOB = {"state": "idle"}
 PREVIEW = {}  # read playlists: id -> (name, rows), so the song picker, the download and "try again" use the same list
 QUEUE = []  # downloads waiting their turn: dicts of run_job arguments
@@ -105,9 +109,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def cookie_name(self):
+        return f"subsnip{self.server.server_port}"  # cookies aren't separated by port, so the name is
+
     def has_cookie(self):
         cookies = dict(c.strip().split("=", 1) for c in (self.headers.get("Cookie") or "").split(";") if "=" in c)
-        return secrets.compare_digest(cookies.get("subsnip", ""), TOKEN)
+        return secrets.compare_digest(cookies.get(self.cookie_name(), ""), SESSION)
+
+    def key_ok(self):
+        k = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k", [""])[0]
+        return not KEY["used"] and secrets.compare_digest(k, KEY["value"])
 
     def allowed(self):
         # Host check stops DNS rebinding. The page is only served to the browser that was opened with the one-time key
@@ -117,7 +128,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         if path.startswith("/api/"):
             return secrets.compare_digest(self.headers.get("X-Token") or "", TOKEN) and self.has_cookie()
-        if path == "/" and secrets.compare_digest(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k", [""])[0], TOKEN):
+        if path == "/" and self.key_ok():
             return True
         return self.has_cookie()
 
@@ -125,9 +136,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.allowed():
             return self.send({"error": "forbidden"}, code=403)
         url = urllib.parse.urlparse(self.path)
-        if url.path == "/" and url.query:  # opened with the key: swap it for a cookie and drop it from the address bar
+        if url.path == "/" and self.key_ok():  # opened with the key: use it up, swap it for the cookie, drop it from the address bar
+            KEY["used"] = True
             self.send_response(302)
-            self.send_header("Set-Cookie", f"subsnip={TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400")
+            self.send_header("Set-Cookie", f"{self.cookie_name()}={SESSION}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400")  # Lax: sent on the redirect that starts from the launch file; the API still needs the in-page token
             self.send_header("Location", "/")
             return self.end_headers()
         if url.path == "/":
@@ -251,10 +263,16 @@ def serve(open_browser=True):
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:  # already running, or the port is taken: any free port (settings then start fresh)
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    url = f"http://127.0.0.1:{srv.server_port}/?k={TOKEN}"  # one-time key: only this browser gets in
-    print(f"subsnip is open in your browser: {url}\nKeep this window open while it downloads. Ctrl+C to quit.", flush=True)
+    url = f"http://127.0.0.1:{srv.server_port}/"
+    print(f"subsnip is open in your browser: {url}\nClosed the tab? Open that address again in the same browser. "
+          "Keep this window open while it downloads. Ctrl+C to quit.", flush=True)
     if open_browser:
-        threading.Timer(0.3, subsnip.open_folder, [url]).start()  # quietly, like the guided mode
+        # the key goes through a file only you can read, not the command line other users can see
+        fd, launch = tempfile.mkstemp(suffix=".html", prefix="subsnip-")
+        with os.fdopen(fd, "w") as f:
+            f.write(f'<meta http-equiv="refresh" content="0;url={url}?k={KEY["value"]}">')
+        threading.Timer(0.3, subsnip.open_folder, [launch]).start()  # quietly, like the guided mode
+        threading.Timer(60, lambda: os.path.exists(launch) and os.remove(launch)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

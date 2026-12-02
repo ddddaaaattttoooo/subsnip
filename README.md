@@ -203,7 +203,7 @@ Other Artist - Other Song = My Artist - My Version
 subsnip web
 ```
 
-subsnip opens in your browser. It runs only on your own computer (at `http://127.0.0.1:47321`), and only the browser it opened can use it: not other websites, other programs or other users on the computer. Closed the tab? Open the link the terminal printed. Keep the terminal open while it downloads; Ctrl+C quits.
+subsnip opens in your browser. It runs only on your own computer (at `http://127.0.0.1:47321`), and only the browser it opened can use it: not other websites, other programs or other users on the computer. Closed the tab? Open the same address again in the same browser. Keep the terminal open while it downloads; Ctrl+C quits.
 
 1. **Drop your Exportify CSV or paste a Spotify link**, and choose where the music goes with the built-in folder browser.
 2. **Choose the songs.** Every song is listed with its album art. Untick the ones you don't want; songs already in the folder are greyed out. Pick the quality (128 to 320 kbps), how many songs download at once, and whether to get lyrics.

@@ -19,7 +19,7 @@ if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the sys
 import yt_dlp
 import subsnip_retag as retag
 
-__version__ = "1.3.1"
+__version__ = "1.3.2"
 BITRATE = "320"  # kbps, max MP3 bitrate, ~140 MB per hour of music
 MAX_DIFF = 3  # seconds allowed between Spotify and YouTube Music length
 CANDIDATES = 5

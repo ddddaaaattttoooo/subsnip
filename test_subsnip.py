@@ -50,16 +50,19 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
         return None
 def get(path, token=None, cookie=None):
-    h = {**({"X-Token": token} if token else {}), **({"Cookie": f"subsnip={cookie}"} if cookie else {})}
+    h = {**({"X-Token": token} if token else {}), **({"Cookie": f"subsnip{srv.server_port}={cookie}"} if cookie else {})}
     try:
         return urllib.request.build_opener(NoRedirect).open(urllib.request.Request(base + path, headers=h)).status
     except urllib.error.HTTPError as e:
         return e.code
-T = subsnip_web.TOKEN
+T, S, K = subsnip_web.TOKEN, subsnip_web.SESSION, subsnip_web.KEY["value"]
+assert len({T, S, K}) == 3                                                   # three separate secrets
 assert get("/api/status") == 403 and get("/api/status", "wrong") == 403      # other sites can't use the API
 assert get("/") == 403 and get("/api/status", T) == 403                     # no cookie: other local users can't read the page or use the API
-assert get(f"/?k={T}") == 302 and get("/?k=wrong") == 403                   # the browser opened with the key gets the cookie
-assert get("/", cookie=T) == 200 and get("/api/status", T, T) == 200
+assert get("/?k=wrong") == 403 and get(f"/?k={K}") == 302                   # the browser opened with the key gets the cookie
+assert get(f"/?k={K}") == 403                                                # the key works only once
+assert get("/", cookie=S) == 200 and get("/api/status", T, S) == 200
+assert get("/api/status", S, S) == 403 and get("/api/status", T, T) == 403  # cookie and token are not interchangeable
 d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, "Music")); os.mkdir(os.path.join(d, ".hidden"))
 assert subsnip_web.list_dirs(d)["dirs"] == ["Music"]
 srv.shutdown()
