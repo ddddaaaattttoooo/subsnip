@@ -267,7 +267,7 @@ def serve(open_browser=True):
     if open_browser:
         # the key goes through a file only you can read, not the command line other users can see
         fd, launch = tempfile.mkstemp(suffix=".html", prefix="subsnip-")
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(launch_page(f"{url}?k={KEY['value']}"))
         threading.Timer(0.3, subsnip.open_folder, [launch]).start()  # quietly, like the guided mode
         threading.Timer(60, lambda: os.path.exists(launch) and os.remove(launch)).start()

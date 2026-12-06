@@ -19,7 +19,7 @@ if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the sys
 import yt_dlp
 import subsnip_retag as retag
 
-__version__ = "1.3.4"
+__version__ = "1.3.5"
 BITRATE = "320"  # kbps, max MP3 bitrate, ~140 MB per hour of music
 MAX_DIFF = 3  # seconds allowed between Spotify and YouTube Music length
 CANDIDATES = 5
@@ -336,7 +336,7 @@ def download(rows, out, stem, workers, board_cls=None, bitrate=BITRATE, lyrics=T
             board.close()
     write_m3u(os.path.join(out, f"{safe(stem)}.m3u8"), rows, out, skip)
     if failed:
-        with open(os.path.join(out, "failed.txt"), "w") as f:
+        with open(os.path.join(out, "failed.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(failed) + "\n")
     return failed, limited
 
