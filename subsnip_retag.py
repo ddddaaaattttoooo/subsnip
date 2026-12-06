@@ -3,8 +3,15 @@
 
 Used by `subsnip retag` and `subsnip check`.
 """
-import csv, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import csv, json, os, re, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import certifi
 from mutagen.id3 import ID3, SYLT, TCON, TPUB, TSRC, TXXX, USLT
+
+# System store can lack the root (Windows fetches roots lazily, macOS python.org has none): add certifi's.
+# System store stays loaded so antivirus/proxy roots on Windows keep working.
+_ssl = ssl.create_default_context()
+_ssl.load_verify_locations(certifi.where())
+urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl)))
 
 _covers = {}  # Spotify image id -> local jpg, so one album is fetched once
 
