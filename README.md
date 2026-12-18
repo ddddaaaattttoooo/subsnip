@@ -12,7 +12,7 @@ Your playlists on any MP3 player: the official recordings, with proper names, al
   <a href="https://gitlab.com/ddddaaaattttoooo/subsnip/-/pipelines"><img src="https://gitlab.com/ddddaaaattttoooo/subsnip/badges/main/pipeline.svg" alt="tests"></a>
   <a href="https://pypi.org/project/subsnip/"><img src="https://img.shields.io/pypi/v/subsnip?cacheSeconds=1800" alt="PyPI"></a>
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
-  <img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python 3.8+">
+  <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/audio-320k%20MP3-blue" alt="320k MP3">
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue" alt="Linux, macOS, Windows">
 </p>
@@ -50,7 +50,7 @@ Downloading 3 at a time. The first song can take a minute.
 
 > Inspired by [spotDL](https://github.com/spotDL/spotify-downloader), but strict: if subsnip can't confirm a song is the official release, it skips it instead of guessing.
 
-> **Requires** Python 3.8+, **yt-dlp**, **FFmpeg** and **Node.js**. pip installs yt-dlp for you; FFmpeg and Node.js you install yourself ([how](#installation)).
+> **Requires** Python 3.10+, **yt-dlp**, **FFmpeg** and **Node.js**. pip installs yt-dlp for you; FFmpeg and Node.js you install yourself ([how](#installation)).
 
 ## Why subsnip
 
@@ -99,7 +99,7 @@ Then it downloads everything and opens the folder when it's done.
 
 | Needs | What it's for | How you get it |
 |---|---|---|
-| **Python 3.8+** | runs subsnip | [python.org](https://www.python.org/downloads/) (Windows: tick "Add to PATH"), `brew install python`, or your package manager |
+| **Python 3.10+** | runs subsnip | [python.org](https://www.python.org/downloads/) (Windows: tick "Add to PATH"), `brew install python`, or your package manager |
 | **yt-dlp** | finds and downloads the songs | installed automatically with `pip install subsnip` |
 | **mutagen** | writes tags and lyrics | installed automatically with `pip install subsnip` |
 | **FFmpeg** | converts audio to MP3, adds the cover | install it yourself, see below |

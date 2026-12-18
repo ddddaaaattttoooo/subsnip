@@ -62,13 +62,21 @@ def sc_match(e, artist, seconds):
 
 def title_hint(found, title):
     """Search result title looks like the song (ignoring "(feat. ...)", " - Remastered" etc.)."""
-    t, f = norm(re.sub(r"\(.*?\)|\[.*?\]| - .*", "", title)), norm(found or "")
+    t, f = norm(bare_title(title)), norm(found or "")
     return bool(t) and (t in f or (bool(f) and f in t))
+
+
+def bare_title(title):
+    """Title without "(feat. ...)", "[Remastered]", " - Live" parts, the way YouTube Music often lists it."""
+    return re.sub(r"\s+", " ", re.sub(r"\(.*?\)|\[.*?\]| - .*", "", title)).strip()
 
 
 def ytm_urls(search, isrc, artist, title):
     seen = set()
-    for q, n in ([(isrc, 2)] if isrc else []) + [(f"{artist} {title}", CANDIDATES)]:
+    queries = ([(isrc, CANDIDATES)] if isrc else []) + [(f"{artist} {title}", CANDIDATES)]
+    if bare_title(title) and bare_title(title) != title:  # extra words in the Spotify title can hide the song
+        queries.append((f"{artist} {bare_title(title)}", CANDIDATES))
+    for q, n in queries:
         res = search.extract_info(f"https://music.youtube.com/search?q={urllib.parse.quote_plus(q)}#songs", download=False)
         entries = (res.get("entries") or [])[:n]
         entries.sort(key=lambda e: not title_hint(e.get("title"), title))  # likely hits first; none dropped
@@ -95,6 +103,7 @@ def find(yt, isrc, artist, title, seconds):
 
 
 _local = threading.local()
+TMP_DIRS = []  # per-thread audio folders, removed when the download ends
 CANCEL = threading.Event()  # set to stop a download (web Stop button): queued songs are dropped, running downloads aborted
 
 
@@ -106,7 +115,8 @@ def _check_cancel(_progress):
 def worker_ytdl():
     """One search + one downloader per thread (YoutubeDL is not thread-safe; setting one up per song is slow)."""
     if not hasattr(_local, "fetch"):
-        _local.tmp = tempfile.mkdtemp()
+        _local.tmp = tempfile.mkdtemp(prefix="subsnip-")
+        TMP_DIRS.append(_local.tmp)
         _local.search = yt_dlp.YoutubeDL({**BASE, "extract_flat": True, "playlistend": CANDIDATES})
         _local.fetch = yt_dlp.YoutubeDL({**BASE, "format": "774/141/bestaudio", "outtmpl": os.path.join(_local.tmp, "a.%(ext)s"),
                                          "progress_hooks": [_check_cancel],
@@ -165,7 +175,10 @@ class Board:
 
     def stage(self, name, step):
         with self.lock:
-            self.active[name] = step
+            if step is None:  # cancelled before it finished
+                self.active.pop(name, None)
+            else:
+                self.active[name] = step
 
     def finish(self, name, line):
         with self.lock:
@@ -296,7 +309,7 @@ def download(rows, out, stem, workers, board_cls=None, bitrate=BITRATE, lyrics=T
     global BITRATE, LYRICS
     BITRATE, LYRICS = bitrate, lyrics  # read by worker_ytdl / song; the pool below starts fresh threads, so every download uses these
     os.makedirs(out, exist_ok=True)
-    covers = tempfile.mkdtemp()  # shared Spotify cover cache, separate from per-thread audio dirs
+    covers = tempfile.mkdtemp(prefix="subsnip-")  # shared Spotify cover cache, separate from per-thread audio dirs
     skip = retag.load_skip(out)
     todo, seen = [], set()
     for i, row in enumerate(rows, 1):
@@ -334,10 +347,16 @@ def download(rows, out, stem, workers, board_cls=None, bitrate=BITRATE, lyrics=T
                 board.finish(name, line)
         finally:
             board.close()
+    for d in [covers] + TMP_DIRS:  # after the pool: no thread still writes there
+        shutil.rmtree(d, ignore_errors=True)
+    TMP_DIRS.clear()
     write_m3u(os.path.join(out, f"{safe(stem)}.m3u8"), rows, out, skip)
+    failed_txt = os.path.join(out, "failed.txt")
     if failed:
-        with open(os.path.join(out, "failed.txt"), "w", encoding="utf-8") as f:
+        with open(failed_txt, "w", encoding="utf-8") as f:
             f.write("\n".join(failed) + "\n")
+    elif not limited and not CANCEL.is_set() and os.path.exists(failed_txt):
+        os.remove(failed_txt)  # everything found now: an old list would only mislead
     return failed, limited
 
 
@@ -461,6 +480,13 @@ def open_folder(path):
         pass
 
 
+def workers_arg(v):
+    n = int(v)
+    if not 1 <= n <= 10:
+        raise argparse.ArgumentTypeError("use 1 to 10")
+    return n
+
+
 def main():
     p = argparse.ArgumentParser(prog="subsnip", usage="subsnip [{download,check,retag,clean} [CSV] [FOLDER]] | subsnip web",
                                 description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter, add_help=False)
@@ -476,7 +502,7 @@ def main():
         c.add_argument("folder", nargs="?", help="music folder (default ~/Music/<csv name>)")
     sub.add_parser("web", help="open subsnip in your browser", description="open subsnip in your browser")
     d = cmds["download"]
-    d.add_argument("--workers", type=int, default=3, help="songs downloaded at once (default 3; more hits YouTube rate limits sooner)")
+    d.add_argument("--workers", type=workers_arg, default=3, help="songs downloaded at once (default 3; more hits YouTube rate limits sooner)")
     d.add_argument("--bitrate", choices=BITRATES, default="320", help="MP3 quality in kbps (default 320)")
     d.add_argument("--no-lyrics", action="store_true", help="skip lyrics (a bit faster)")
     a = p.parse_args()

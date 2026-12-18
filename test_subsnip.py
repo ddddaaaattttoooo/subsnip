@@ -70,3 +70,16 @@ print("ok web")
 import subsnip_sound
 assert subsnip_sound.DONE_MP3[:3] in (b"ID3", b"\xff\xfb", b"\xff\xf3") or subsnip_sound.DONE_MP3[0] == 0xff
 print("ok sound")
+assert exact.bare_title("ШКОЛЬНИК (feat. Молодой Платон)") == "ШКОЛЬНИК" and exact.bare_title("Nightmare - Remastered 2020") == "Nightmare"
+assert exact.bare_title("feelz") == "feelz" and exact.bare_title("(intro)") == ""
+class S:
+    def __init__(s): s.q = []
+    def extract_info(s, url, download=False):
+        s.q.append(urllib.parse.unquote_plus(url.split("q=")[1].split("#")[0])); return {"entries": []}
+import urllib.parse
+s = S(); list(exact.ytm_urls(s, "", "A", "x (feat. B)")); assert s.q == ["A x (feat. B)", "A x"]
+s = S(); list(exact.ytm_urls(s, "ISRC1", "A", "x")); assert s.q == ["ISRC1", "A x"]
+d = tempfile.mkdtemp(); open(os.path.join(d, "failed.txt"), "w").write("old\n")
+exact.download([], d, "p", 1, board_cls=type("B", (), {"__init__": lambda s, n: None, "say": lambda s, t: None, "close": lambda s: None}))
+assert not os.path.exists(os.path.join(d, "failed.txt")) and os.path.exists(os.path.join(d, "p.m3u8"))
+print("ok search")
