@@ -1,24 +1,63 @@
 name: Discord release notes
-
 on:
   release:
     types: [published]
-
+permissions:
+  contents: read
 jobs:
-  notify:
+  post:
+    if: github.event.release.tag_name != 'repo-x86_64'
     runs-on: ubuntu-latest
     steps:
-      - name: Post release notes to Discord
+      - name: Post to Discord
         env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          HOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          EVENT: ${{ toJSON(github.event.release) }}
           REPO: ${{ github.event.repository.name }}
-          TAG: ${{ github.event.release.tag_name }}
-          NAME: ${{ github.event.release.name }}
-          URL: ${{ github.event.release.html_url }}
-          BODY: ${{ github.event.release.body }}
+          GITLAB: "https://gitlab.com/ddddaaaattttoooo/subsnip"
+          BOTNAME: "Releases"
+          COLOR: "15158332"
+        shell: python3 {0}
         run: |
-          [ -n "$DISCORD_WEBHOOK" ] || { echo "DISCORD_WEBHOOK secret not set"; exit 0; }
-          # Discord embed descriptions max out at 4096 chars
-          jq -n --arg t "${NAME:-$REPO $TAG}" --arg u "$URL" --arg d "${BODY:0:4000}" --arg r "$REPO" \
-            '{username:"Releases",embeds:[{title:$t,url:$u,description:(if $d=="" then "No release notes." else $d end),color:15158332,footer:{text:$r}}]}' \
-            | curl -fsS -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"
+          import json, os, re, sys, urllib.request
+
+          rel = json.loads(os.environ["EVENT"])
+          repo = os.environ["REPO"]
+          gitlab = os.environ.get("GITLAB", "")
+          color = int(os.environ.get("COLOR", "15158332"))
+
+          skip = re.compile(r"(?i)^\W*(sha-?256\b.*|[0-9a-f]{32,}\W*|install over\b.*)$")
+          dl = re.compile(r"(?i)^\W*downloads?\W*:")
+          raw = (rel.get("body") or "").replace("\r", "").split("\n")
+          found = [m for l in raw if dl.match(l) for m in re.findall(r"\[[^\]]+\]\(https?://[^)\s]+\)", l)]
+          lines = [l.rstrip() for l in raw if not skip.match(l) and not dl.match(l)]
+          notes = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+          if len(notes) > 3000:
+              notes = notes[:3000].rsplit("\n", 1)[0] + "\n…"
+
+          links = found + [f"[{a['name']}]({a['browser_download_url']})" for a in rel.get("assets", [])[:6]]
+          if not links:
+              links = [f"[Release page]({rel['html_url']})"]
+          if gitlab:
+              links.append(f"[GitLab]({gitlab}/-/releases/{rel['tag_name']})")
+
+          name = rel.get("name") or rel["tag_name"]
+          title = name if repo.lower() in name.lower() else f"{repo.capitalize()} {name}"
+          desc = (notes or "No changelog.") + "\n\n**⬇️ Download**\n" + " · ".join(links)
+          msg = {
+              "username": os.environ.get("BOTNAME", "Releases"),
+              "embeds": [{
+                  "title": title,
+                  "url": rel["html_url"],
+                  "description": desc,
+                  "color": color,
+                  "footer": {"text": repo},
+                  "timestamp": rel.get("published_at"),
+              }],
+              "allowed_mentions": {"parse": []},
+          }
+          hook = os.environ.get("HOOK")
+          if not hook:
+              print("DISCORD_WEBHOOK secret not set"); sys.exit()
+          req = urllib.request.Request(hook, json.dumps(msg).encode(), {"Content-Type": "application/json", "User-Agent": "release-post"})
+          urllib.request.urlopen(req).read()
