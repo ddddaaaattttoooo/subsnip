@@ -38,7 +38,7 @@ def stop_if_rate_limited(e):
 
 
 def safe(s):
-    return re.sub(r'[\\/:*?"<>|]', "_", s).strip(" .")[:120]
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s).strip(" .")[:120]
 
 
 def norm(s):
@@ -50,14 +50,14 @@ def is_match(info, artist, title, seconds):
         return False
     names = [norm(a) for a in (info.get("artists") or [])] + [norm(info.get("channel") or "")]
     same_title = norm(title) != "" and norm(info["track"]) == norm(title)  # artist may be spelled in another script
-    if norm(artist) not in names and not same_title:
+    if not (norm(artist) and norm(artist) in names) and not same_title:  # "!!!" normalises to nothing: title must match
         return False
     return abs((info.get("duration") or 0) - seconds) <= MAX_DIFF
 
 
 def sc_match(e, artist, seconds):
     """Official SoundCloud upload: posted by the artist's own account, same length."""
-    return norm(e.get("uploader") or "") == norm(artist) and abs((e.get("duration") or 0) - seconds) <= MAX_DIFF
+    return norm(artist) != "" and norm(e.get("uploader") or "") == norm(artist) and abs((e.get("duration") or 0) - seconds) <= MAX_DIFF
 
 
 def title_hint(found, title):
@@ -304,12 +304,20 @@ def dest_path(out, row):
     return os.path.join(out, safe(f"{artists[0]} - {title}") + ".mp3")
 
 
+def remove_tmp():
+    """After the pool: no thread still writes there."""
+    for d in TMP_DIRS:
+        shutil.rmtree(d, ignore_errors=True)
+    TMP_DIRS.clear()
+
+
 def download(rows, out, stem, workers, board_cls=None, bitrate=BITRATE, lyrics=True):
     """Download rows into out. Returns (failed lines, rate limited?)."""
     global BITRATE, LYRICS
     BITRATE, LYRICS = bitrate, lyrics  # read by worker_ytdl / song; the pool below starts fresh threads, so every download uses these
     os.makedirs(out, exist_ok=True)
     covers = tempfile.mkdtemp(prefix="subsnip-")  # shared Spotify cover cache, separate from per-thread audio dirs
+    TMP_DIRS.append(covers)
     skip = retag.load_skip(out)
     todo, seen = [], set()
     for i, row in enumerate(rows, 1):
@@ -344,12 +352,15 @@ def download(rows, out, stem, workers, board_cls=None, bitrate=BITRATE, lyrics=T
                         board.stage(name, None)
                         continue
                     line = f"✗ {name}  (error: {e})"
+                    failed.append(f"{name}  (error: {e})")
                 board.finish(name, line)
+        except KeyboardInterrupt:  # Ctrl+C: without this the pool would first download the whole queue
+            CANCEL.set()
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
         finally:
             board.close()
-    for d in [covers] + TMP_DIRS:  # after the pool: no thread still writes there
-        shutil.rmtree(d, ignore_errors=True)
-    TMP_DIRS.clear()
+    remove_tmp()
     write_m3u(os.path.join(out, f"{safe(stem)}.m3u8"), rows, out, skip)
     failed_txt = os.path.join(out, "failed.txt")
     if failed:
@@ -387,6 +398,8 @@ and opens the folder when it's done.
 commands:
   download [CSV|LINK] [FOLDER]
                           download the playlist (skips songs you already have)
+  status [CSV|LINK] [FOLDER]
+                          show which songs you have and which are missing, download nothing
   check CSV [FOLDER]      compare tags and covers with the playlist, change nothing
   retag CSV [FOLDER]      rewrite tags, cover and lyrics (audio untouched)
   clean CSV [FOLDER]      move songs no longer in the playlist to FOLDER/removed
@@ -412,6 +425,8 @@ made by ddddaaaattttoooo
 
 def clean(rows, out, skip):
     """Move songs that are no longer in the playlist (and their .lrc) to out/removed. Returns the moved names."""
+    if not rows:  # an empty or broken CSV must not empty the music folder
+        return []
     keep = {safe(skip.get(n) or n) + ".mp3" for n in (f"{a[0]} - {t}" for t, a in map(retag.row_info, rows))
             if not (n in skip and not skip[n])}
     gone = sorted(f for f in os.listdir(out) if f.lower().endswith(".mp3") and f not in keep)
@@ -425,6 +440,19 @@ def clean(rows, out, skip):
     return gone
 
 
+def status(rows, out, skip):
+    """(songs you have, names still missing) for a playlist, without downloading anything."""
+    have, missing = 0, []
+    for row in rows:
+        title, artists = retag.row_info(row)
+        name = f"{artists[0]} - {title}"
+        if name in skip or os.path.exists(dest_path(out, row)):
+            have += 1
+        elif name not in missing:
+            missing.append(name)
+    return have, missing
+
+
 def clean_path(text):
     """Path as typed or dragged into a terminal: strips quotes, file:// and backslash-escaped spaces."""
     t = text.strip()
@@ -434,6 +462,8 @@ def clean_path(text):
         t = re.sub(r"\\(.)", r"\1", t)  # "my\ playlist.csv" -> "my playlist.csv"
     if t.startswith("file://"):
         t = urllib.parse.unquote(t[7:])
+        if re.match(r"/[A-Za-z]:", t):  # file:///C:/... on Windows
+            t = t[1:]
     return os.path.expanduser(t)
 
 
@@ -488,13 +518,14 @@ def workers_arg(v):
 
 
 def main():
-    p = argparse.ArgumentParser(prog="subsnip", usage="subsnip [{download,check,retag,clean} [CSV] [FOLDER]] | subsnip web",
+    p = argparse.ArgumentParser(prog="subsnip", usage="subsnip [{download,status,check,retag,clean} [CSV] [FOLDER]] | subsnip web",
                                 description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter, add_help=False)
     p.add_argument("-h", "--help", action="help", help=argparse.SUPPRESS)
     p.add_argument("-V", "--version", action="version", version=f"subsnip {__version__}", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd", metavar="")
     cmds = {}
-    for name, text in [("download", "download the playlist"), ("check", "compare tags and covers with the playlist"),
+    for name, text in [("download", "download the playlist"),
+                       ("status", "show which songs you have and which are missing"), ("check", "compare tags and covers with the playlist"),
                        ("retag", "rewrite tags, cover and lyrics"),
                        ("clean", "move songs no longer in the playlist to FOLDER/removed")]:
         c = cmds[name] = sub.add_parser(name, help=text, description=text)
@@ -527,12 +558,12 @@ def main():
         print()
     elif not SPOTIFY.search(a.csv) and (problem := csv_problem(a.csv)):
         sys.exit(f"subsnip: {problem}")
-    for tool in ["ffmpeg", "ffprobe"] + (["node"] if a.cmd == "download" else []):
+    for tool in [] if a.cmd == "status" else ["ffmpeg", "ffprobe"] + (["node"] if a.cmd == "download" else []):
         if not shutil.which(tool):
             sys.exit(f"subsnip: {tool} not found. Install it first (see README, Requirements)")
     link = bool(SPOTIFY.search(a.csv))
-    if link and a.cmd != "download":
-        sys.exit(f"subsnip: {a.cmd} needs the playlist CSV; Spotify links work with download")
+    if link and a.cmd not in ("download", "status"):
+        sys.exit(f"subsnip: {a.cmd} needs the playlist CSV; Spotify links work with download and status")
     out = a.folder or (None if link else retag.default_dir(a.csv))
     if a.cmd == "clean":
         rows = [r for r in csv.DictReader(open(a.csv, encoding="utf-8-sig")) if all(retag.row_info(r))]
@@ -540,7 +571,7 @@ def main():
         for f in gone:
             print(f"removed: {f}")
         return print(f"{len(gone)} moved to {os.path.join(out, 'removed')}" if gone else "nothing to clean")
-    if a.cmd != "download":
+    if a.cmd not in ("download", "status"):
         return retag.run(a.csv, out, a.cmd == "check")
     if link:
         print("Reading the songs from Spotify…", flush=True)
@@ -549,7 +580,15 @@ def main():
     except (ValueError, urllib.error.URLError) as e:
         sys.exit(f"subsnip: {e}")
     out = out or os.path.expanduser(f"~/Music/{safe(stem)}")
-    failed, limited = download(rows, out, stem, a.workers, bitrate=a.bitrate, lyrics=not a.no_lyrics)
+    if a.cmd == "status":
+        have, missing = status(rows, out, retag.load_skip(out))
+        print("".join(f"missing: {n}\n" for n in missing) + f"{have} of {len(rows)} in {out}, {len(missing)} missing")
+        return
+    try:
+        failed, limited = download(rows, out, stem, a.workers, bitrate=a.bitrate, lyrics=not a.no_lyrics)
+    except KeyboardInterrupt:
+        remove_tmp()
+        sys.exit("\nstopped; finished songs are kept, run it again to get the rest")
     if failed:
         print(f"{len(failed)} not found, see {out}/failed.txt")
     if limited:

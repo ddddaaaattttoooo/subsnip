@@ -17,7 +17,7 @@ _covers = {}  # Spotify image id -> local jpg, so one album is fetched once
 
 
 def safe(s):
-    return re.sub(r'[\\/:*?"<>|]', "_", s).strip(" .")[:120]
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s).strip(" .")[:120]
 
 
 def load_skip(d):
@@ -46,7 +46,10 @@ def cover(track_uri, tmpdir):
     img = "ab67616d0000b273" + img[16:] if img.startswith("ab67616d") else img  # 300px id -> 640px id
     if not os.path.exists(_covers.get(img, "")):  # cache can point into an already-deleted tmpdir
         path = os.path.join(tmpdir, img + ".jpg")
-        urllib.request.urlretrieve(f"https://i.scdn.co/image/{img}", path)
+        fd, part = tempfile.mkstemp(dir=tmpdir)  # two songs of one album can get here at once: never show a half-written cover
+        os.close(fd)
+        urllib.request.urlretrieve(f"https://i.scdn.co/image/{img}", part)
+        os.replace(part, path)
         _covers[img] = path
         time.sleep(0.2)
     return _covers[img]
@@ -69,7 +72,7 @@ def lyrics(row):
 
 
 def norm(s):
-    return re.sub(r"[^a-z0-9]", "", s.lower())
+    return re.sub(r"[\W_]", "", s.casefold())  # unicode-aware: Cyrillic or Georgian must not become "" and match anything
 
 
 def search_lyrics(artist, title, seconds):
@@ -79,7 +82,7 @@ def search_lyrics(artist, title, seconds):
     with urllib.request.urlopen(req, timeout=20) as r:
         hits = json.load(r)
     a, t = norm(artist), norm(re.sub(r"\(.*?\)|\[.*?\]| - .*", "", title))
-    ok = [h for h in hits if a in norm(h.get("artistName") or "") and t in norm(h.get("trackName") or "")
+    ok = [h for h in hits if a and t and a in norm(h.get("artistName") or "") and t in norm(h.get("trackName") or "")
           and abs((h.get("duration") or 0) - seconds) <= 3 and not h.get("instrumental")]
     ok.sort(key=lambda h: not h.get("syncedLyrics"))  # prefer synced
     return ok[0] if ok else {}
@@ -94,7 +97,12 @@ def lrc_lines(synced):
 def add_lyrics(row, path, fetch=True):
     """ISRC/label/genre/explicit tags, plain lyrics (players without synced lyrics),
     embedded synced lyrics (SYLT) and a synced .lrc next to the MP3 (most players with synced lyrics)."""
-    synced, plain = lyrics(row) if fetch else (None, None)  # fetch=False: tags only, no lyrics lookup
+    synced = plain = None
+    if fetch:  # fetch=False: tags only, no lyrics lookup
+        try:
+            synced, plain = lyrics(row)
+        except (OSError, ValueError):  # LRCLIB down: the song is fine, keep its other tags; retag adds lyrics later
+            pass
     tags = ID3(path)
     for frame, value in [(TSRC, row.get("ISRC")), (TPUB, row.get("Record Label")), (TCON, row.get("Genres"))]:
         if (value or "").strip():
@@ -118,16 +126,21 @@ def tag(row, src, dest, tmpdir, track=None, with_lyrics=True):
     title, artists = row_info(row)
     art = cover(row["Track URI"], tmpdir)
     out = dest + ".tmp.mp3"
-    subprocess.run([
-        "ffmpeg", "-loglevel", "error", "-y", "-i", src, "-i", art,
-        "-map", "0:a", "-map", "1", "-c", "copy", "-map_metadata", "-1", "-id3v2_version", "3",
-        "-metadata", f"title={title}", "-metadata", f"artist={', '.join(artists)}",
-        "-metadata", f"album_artist={artists[0]}", "-metadata", f"album={row['Album Name'].strip()}",
-        "-metadata", f"date={row['Release Date'][:4]}",
-        *(["-metadata", f"track={track}"] if track else []),
-        "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)",
-        out,
-    ], check=True)
+    try:
+        subprocess.run([
+            "ffmpeg", "-loglevel", "error", "-y", "-i", src, "-i", art,
+            "-map", "0:a", "-map", "1", "-c", "copy", "-map_metadata", "-1", "-id3v2_version", "3",
+            "-metadata", f"title={title}", "-metadata", f"artist={', '.join(artists)}",
+            "-metadata", f"album_artist={artists[0]}", "-metadata", f"album={row['Album Name'].strip()}",
+            "-metadata", f"date={row['Release Date'][:4]}",
+            *(["-metadata", f"track={track}"] if track else []),
+            "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)",
+            out,
+        ], check=True)
+    except BaseException:
+        if os.path.exists(out):  # half-written
+            os.remove(out)
+        raise
     os.replace(out, dest)
     return add_lyrics(row, dest, with_lyrics)
 

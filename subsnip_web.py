@@ -52,12 +52,16 @@ def run_queue():
     while True:
         with LOCK:
             if not QUEUE:
+                JOB["busy"] = False
                 return
             job = QUEUE.pop(0)
+            JOB["pid"] = job["pid"]
             JOB["queue"] = [j["name"] for j in QUEUE]
         run_job(**job)
-        if JOB["state"] == "stopped":
-            return
+        with LOCK:
+            if JOB["state"] == "stopped" and not QUEUE:
+                JOB["busy"] = False
+                return
 
 
 def run_job(pid, name, idx, folder, own_folder, workers, bitrate, lyrics):
@@ -210,7 +214,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send({"error": "no songs found"})
             pid = secrets.token_hex(8)
             with LOCK:  # keep the latest lists, but never one a queued download or "try again" still needs
-                needed = {j["pid"] for j in QUEUE} | {(JOB.get("retry") or {}).get("id")}
+                needed = {j["pid"] for j in QUEUE} | {(JOB.get("retry") or {}).get("id"), JOB.get("pid")}
                 for old in [k for k in PREVIEW if k not in needed][:max(0, len(PREVIEW) - 19)]:
                     PREVIEW.pop(old)
             PREVIEW[pid] = (name, rows)
@@ -241,7 +245,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             job = dict(pid=body["id"], name=name, idx=picked, folder=folder, own_folder=body.get("own_folder", True),
                        workers=workers, bitrate=bitrate, lyrics=body.get("lyrics", True) is not False)
             with LOCK:
-                busy = JOB["state"] in ("running", "stopping") or bool(QUEUE)
+                busy = JOB.get("busy", False)  # not the state: that is "done" for a moment between two downloads
+                JOB["busy"] = True
                 QUEUE.append(job)
                 JOB["queue"] = [j["name"] for j in QUEUE]
             if not busy:

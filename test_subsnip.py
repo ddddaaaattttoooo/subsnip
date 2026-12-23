@@ -83,3 +83,63 @@ d = tempfile.mkdtemp(); open(os.path.join(d, "failed.txt"), "w").write("old\n")
 exact.download([], d, "p", 1, board_cls=type("B", (), {"__init__": lambda s, n: None, "say": lambda s, t: None, "close": lambda s: None}))
 assert not os.path.exists(os.path.join(d, "failed.txt")) and os.path.exists(os.path.join(d, "p.m3u8"))
 print("ok search")
+
+# status: counts what's there, lists what isn't; clean never empties the folder for an empty playlist
+import os, tempfile, threading, time
+import subsnip_web as web
+with tempfile.TemporaryDirectory() as d:
+    row = lambda n: {"Track Name": n, "Artist Name(s)": "A;B", "Duration (ms)": "1000"}
+    open(os.path.join(d, "A - one.mp3"), "w").close()
+    assert exact.status([row("one"), row("two"), row("two"), row("mine")], d, {"A - mine": None}) == (2, ["A - two"])
+    assert exact.clean([], d, {}) == [] and os.path.exists(os.path.join(d, "A - one.mp3"))
+
+    # Ctrl+C drops the queue instead of downloading all of it first
+    ran, real_song, real_done = [], exact.song, exact.as_completed
+    def slow(row, *a):
+        ran.append(row); time.sleep(0.05); return None, "ok"
+    def interrupt(futures):
+        raise KeyboardInterrupt
+    exact.song, exact.as_completed = slow, interrupt
+    try:
+        exact.download([row(f"s{i}") for i in range(50)], d, "x", 1)
+        raise SystemExit("Ctrl+C was ignored")
+    except KeyboardInterrupt:
+        assert len(ran) < 5, len(ran)
+    finally:
+        exact.song, exact.as_completed = real_song, real_done
+        exact.CANCEL.clear()
+
+# LRCLIB down: tags are still written, no exception
+real = retag.lyrics
+def down(row): raise OSError("down")
+retag.lyrics = down
+with tempfile.TemporaryDirectory() as d:
+    p = os.path.join(d, "a.mp3"); open(p, "wb").write(b"")
+    from mutagen.id3 import ID3
+    ID3().save(p)
+    assert retag.add_lyrics({"ISRC": "X1"}, p) == (False, False) and ID3(p)["TSRC"].text == ["X1"]
+retag.lyrics = real
+print("ok status, stop, lyrics")
+
+# names made only of symbols, or not in Latin letters, never match everything
+assert not exact.is_match(t(track="Other", artists=["Someone"]), "!!!", "Song", 100)
+assert exact.is_match(t(track="Song", artists=["!!!"]), "!!!", "Song", 100)
+assert not exact.sc_match({"duration": 100}, "!!!", 100)
+import io, json
+class Reply(io.BytesIO): pass
+hit = lambda a, n: {"artistName": a, "trackName": n, "duration": 100, "plainLyrics": n}
+real = retag.urllib.request.urlopen
+retag.urllib.request.urlopen = lambda *a, **k: Reply(json.dumps([hit("Кино", "Пачка сигарет"), hit("Кино", "Группа крови")]).encode())
+assert retag.search_lyrics("Кино", "Группа крови", 100)["plainLyrics"] == "Группа крови"
+assert retag.search_lyrics("ДДТ", "Дождь", 100) == {}
+retag.urllib.request.urlopen = real
+assert exact.clean_path("file:///C:/My%20Music/a.csv") == "C:/My Music/a.csv"
+
+# a song that breaks is listed in failed.txt
+with tempfile.TemporaryDirectory() as d:
+    def broken(*a): raise RuntimeError("boom")
+    real, exact.song = exact.song, broken
+    failed, _ = exact.download([row("one")], d, "x", 1)
+    exact.song = real
+    assert failed == ["A - one  (error: boom)"] and "boom" in open(os.path.join(d, "failed.txt"), encoding="utf-8").read()
+print("ok names, failures")

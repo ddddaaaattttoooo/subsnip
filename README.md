@@ -166,6 +166,7 @@ subsnip [operation] [CSV] [FOLDER]    # or give them directly
 | `subsnip download my_playlist.csv` | Downloads every song, showing the songs in progress, a progress bar and the time left. Skips songs you already have. `--workers N` sets how many at once (default 3), `--bitrate 128\|192\|256\|320` the MP3 quality (default 320), `--no-lyrics` skips lyrics. |
 | `subsnip download https://open.spotify.com/album/...` | The same from a Spotify link. No Spotify account or developer key needed. |
 | `subsnip web` | Opens subsnip in your browser. See [Web UI](#web-ui). |
+| `subsnip status my_playlist.csv` | Shows which songs you have and which are missing. Downloads nothing. Works with Spotify links too. |
 | `subsnip check my_playlist.csv` | Compares every song's tags and cover with the playlist. Changes nothing. |
 | `subsnip retag my_playlist.csv` | Rewrites tags, cover and lyrics. The audio is untouched. |
 | `subsnip clean my_playlist.csv` | Moves songs you removed from the playlist (and their lyrics) to `FOLDER/removed`. |
