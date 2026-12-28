@@ -5,33 +5,13 @@
 <h3 align="center"><i>Snip it. Keep it.</i></h3>
 
 <p align="center">
-Your playlists on any MP3 player: the official recordings, with proper names, album info, cover art and synced lyrics.
-</p>
-
-<p align="center">
-  <a href="https://gitlab.com/ddddaaaattttoooo/subsnip/-/pipelines"><img src="https://gitlab.com/ddddaaaattttoooo/subsnip/badges/main/pipeline.svg" alt="tests"></a>
-  <a href="https://pypi.org/project/subsnip/"><img src="https://img.shields.io/pypi/v/subsnip?cacheSeconds=1800" alt="PyPI"></a>
-  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
-  <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/audio-320k%20MP3-blue" alt="320k MP3">
-  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue" alt="Linux, macOS, Windows">
+Turns your Spotify playlist into real MP3s you can put on anything.
 </p>
 
 <p align="center">
   <a href="https://ko-fi.com/ddddaaaattttoooo"><img src="https://img.shields.io/badge/Support-on%20Ko--fi-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support subsnip on Ko-fi"></a>
   <a href="https://discord.gg/gr4uwUyYTG"><img alt="Join the Discord" src="https://img.shields.io/badge/Join-on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" /></a>
 </p>
-
-<p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#installation">Installation</a> ·
-  <a href="#usage">Usage</a> ·
-  <a href="#web-ui">Web UI</a> ·
-  <a href="#how-matching-works">How matching works</a> ·
-  <a href="#troubleshooting">Troubleshooting</a>
-</p>
-
----
 
 <p align="center">
   <img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/subsnip-ad.gif" width="720" alt="subsnip in the terminal and in the browser">
@@ -48,64 +28,28 @@ Downloading 3 at a time. The first song can take a minute.
   [████████████░░░░░░░░░░░░] 2/4 · about 40 s left
 ```
 
-> Inspired by [spotDL](https://github.com/spotDL/spotify-downloader), but strict: if subsnip can't confirm a song is the official release, it skips it instead of guessing.
+It only downloads the official recording. If it can't be sure it found the right one, it skips the song and tells you, so you don't end up with some sped up fan upload.
 
-> **Requires** Python 3.10+, **yt-dlp**, **FFmpeg** and **Node.js**. pip installs yt-dlp for you; FFmpeg and Node.js you install yourself ([how](#installation)).
-
-## Why subsnip
-
-| | | |
-|---|---|---|
-| **🎯 The real recording**<br>Matched by ISRC, the code for one exact recording. No fan uploads, sped-up edits or live versions. | **🏷️ Complete tags**<br>Title, artists, album, year, track number, ISRC, label, genre and the 640×640 cover. | **🎤 Synced lyrics**<br>A `.lrc` file next to every song, plus lyrics embedded in the MP3. |
-| **✅ Checked**<br>Every song's tags and cover are verified right after download. | **🔁 Re-run safe**<br>Songs you already have are skipped. Running it again only adds what's new. | **📻 Any player**<br>320 kbps MP3 and a `.m3u8` playlist in your order. Works on any MP3 player. |
+You get 320 kbps MP3s with the cover, album, year, track number and synced lyrics, plus a playlist file in your order. Run it again later and it only downloads what's new.
 
 ## Quick start
 
-**Step 1: Install subsnip.** Install FFmpeg and Node.js, then run `pip install subsnip`. Full steps in [Installation](#installation).
+1. Install FFmpeg and Node.js ([how](#installation)), then run `pip install subsnip`.
+2. Go to [exportify.net](https://exportify.net) and click **Export** next to your playlist. For an album, a song or a playlist under 100 songs you can skip this and just copy the Spotify link.
+3. Run `subsnip`, or `subsnip web` if you'd rather click around in your browser.
 
-**Step 2: Get your playlist file, or just copy a link.** For a whole playlist, go to [exportify.net](https://exportify.net) and click **Export** next to it. You get a `.csv` file in your Downloads folder, e.g. `my_playlist.csv`. For an album, EP, single, song or a playlist under 100 songs, copying its Spotify link is enough.
+It asks for the playlist and where to put the music. You can drag both into the terminal, and the folder can be your MP3 player itself. When it's done, it opens the folder.
 
-**Step 3: Download the songs.** Open a terminal and type:
+If you like one-liners:
 
 ```sh
-subsnip
+subsnip download ~/Downloads/my_playlist.csv D:\Music\car
+subsnip download https://open.spotify.com/album/...
 ```
-
-It asks two things:
-
-```
-Paste a Spotify link (album, EP, single, or a playlist under 100 songs),
-or your playlist file from exportify.net (opening it in your browser): click Export, then drag the .csv here.
-Spotify link or playlist CSV: ~/Downloads/my_playlist.csv
-
-Where should the music go? Type or drag a folder here.
-Folder (Enter for /home/you/Music/my_playlist): /run/media/you/PLAYER/MUSIC
-```
-
-1. **The playlist:** paste a Spotify link, or click **Export** next to your playlist on Exportify (it opens in your browser), then drag the `.csv` file into the terminal window (or type its path) and press Enter.
-2. **The folder:** type or drag any folder, even your MP3 player itself (e.g. `E:\MUSIC` on Windows, `/Volumes/PLAYER/MUSIC` on macOS). Or just press Enter to use `Music/<playlist name>` in your home folder. If the folder doesn't exist yet, subsnip creates it.
-
-Then it downloads everything and opens the folder when it's done.
-
-> **Prefer one line?** `subsnip download my_playlist.csv FOLDER` does the same without asking, e.g. `subsnip download ~/Downloads/my_playlist.csv D:\Music\car` or `subsnip download https://open.spotify.com/album/...`.
->
-> **Prefer your browser?** Type `subsnip web`. See [Web UI](#web-ui).
-
-**Step 4: Done.** If the songs went to your computer, copy the folder to your player. Run the same command again any time you add songs to the playlist: only the new ones are downloaded, as long as you use the same folder.
 
 ## Installation
 
-### Requirements
-
-| Needs | What it's for | How you get it |
-|---|---|---|
-| **Python 3.10+** | runs subsnip | [python.org](https://www.python.org/downloads/) (Windows: tick "Add to PATH"), `brew install python`, or your package manager |
-| **yt-dlp** | finds and downloads the songs | installed automatically with `pip install subsnip` |
-| **mutagen** | writes tags and lyrics | installed automatically with `pip install subsnip` |
-| **FFmpeg** | converts audio to MP3, adds the cover | install it yourself, see below |
-| **Node.js** | lets yt-dlp read YouTube pages | install it yourself, see below |
-
-subsnip stops with a clear message if FFmpeg or Node.js is missing.
+You need Python 3.10 or newer ([python.org](https://www.python.org/downloads/), and on Windows tick "Add to PATH"), FFmpeg and Node.js. pip gets the rest.
 
 ### 1. FFmpeg and Node.js
 
@@ -120,7 +64,7 @@ subsnip stops with a clear message if FFmpeg or Node.js is missing.
 | Alpine | `sudo apk add ffmpeg nodejs` |
 | Gentoo | `sudo emerge media-video/ffmpeg net-libs/nodejs` |
 
-Other distros: install the `ffmpeg` and `nodejs` packages from your package manager.
+Something else? Look for `ffmpeg` and `nodejs` in your package manager.
 
 ### 2. subsnip
 
@@ -160,17 +104,17 @@ subsnip [operation] [CSV] [FOLDER]    # or give them directly
 
 `CSV` is your playlist exported with [Exportify](https://exportify.net), or a Spotify link (album, EP, single, song, or a playlist under 100 songs; `download` only). `FOLDER` defaults to `~/Music/<csv, album or playlist name>`.
 
-| Operation | What it does |
+| Command | What it does |
 |---|---|
-| `subsnip` | Asks for your playlist, then where the music should go, downloads it and opens the folder. |
-| `subsnip download my_playlist.csv` | Downloads every song, showing the songs in progress, a progress bar and the time left. Skips songs you already have. `--workers N` sets how many at once (default 3), `--bitrate 128\|192\|256\|320` the MP3 quality (default 320), `--no-lyrics` skips lyrics. |
-| `subsnip download https://open.spotify.com/album/...` | The same from a Spotify link. No Spotify account or developer key needed. |
-| `subsnip web` | Opens subsnip in your browser. See [Web UI](#web-ui). |
-| `subsnip status my_playlist.csv` | Shows which songs you have and which are missing. Downloads nothing. Works with Spotify links too. |
-| `subsnip check my_playlist.csv` | Compares every song's tags and cover with the playlist. Changes nothing. |
-| `subsnip retag my_playlist.csv` | Rewrites tags, cover and lyrics. The audio is untouched. |
-| `subsnip clean my_playlist.csv` | Moves songs you removed from the playlist (and their lyrics) to `FOLDER/removed`. |
-| `subsnip -h` / `subsnip -V` | Help / version. |
+| `subsnip` | Asks what to download and where. |
+| `subsnip web` | Same thing in your browser. |
+| `subsnip download CSV` | Downloads every song you don't have yet. |
+| `subsnip status CSV` | Shows what you have and what's missing. |
+| `subsnip check CSV` | Compares tags and covers with the playlist. Changes nothing. |
+| `subsnip retag CSV` | Rewrites tags, cover and lyrics. Doesn't touch the audio. |
+| `subsnip clean CSV` | Moves songs you removed from the playlist to `FOLDER/removed`. |
+
+`download` also takes `--workers N` (songs at once, normally 3), `--bitrate 128|192|256|320` and `--no-lyrics`.
 
 ### Output
 
@@ -183,7 +127,7 @@ subsnip [operation] [CSV] [FOLDER]    # or give them directly
 └── skip.txt           your own list of songs to skip (optional)
 ```
 
-Players with synced lyrics read the `.lrc` files; others show the lyrics embedded in the MP3. Songs are numbered in playlist order, so players that ignore `.m3u8` files still play them in order.
+Players with synced lyrics read the `.lrc` files; others show the lyrics embedded in the MP3. Songs are numbered too, so old players that ignore `.m3u8` files still play them in order.
 
 ### Skipping songs
 
@@ -202,13 +146,11 @@ Other Artist - Other Song = My Artist - My Version
 subsnip web
 ```
 
-subsnip opens in your browser. It runs only on your own computer (at `http://127.0.0.1:47321`), and only the browser it opened can use it: not other websites, other programs or other users on the computer. Closed the tab? Open the same address again in the same browser. Keep the terminal open while it downloads; Ctrl+C quits.
+It runs on your own computer at `http://127.0.0.1:47321`, and only the browser it opened can use it. Keep the terminal open while it downloads. Ctrl+C quits.
 
-1. **Drop your Exportify CSV or paste a Spotify link**, and choose where the music goes with the built-in folder browser.
-2. **Choose the songs.** Every song is listed with its album art. Untick the ones you don't want; songs already in the folder are greyed out. Pick the quality (128 to 320 kbps), how many songs download at once, and whether to get lyrics.
-3. **Watch it download.** Songs in progress with their step, a progress bar with the time left, and the finished list. You can stop at any time (finished songs are kept), queue more downloads, and retry the songs that weren't found.
+Drop your CSV or paste a link, untick the songs you don't want, pick the quality and go. You can stop whenever (finished songs stay), queue more, and retry the ones it didn't find.
 
-It remembers your folder, settings and recent downloads, and shows a desktop notification when a download finishes in the background. Pick from 34 themes in the corner, from plain Light, Dark and AMOLED to illustrated ones like Frutiger Aero, XP Luna, Aqua Gel, Classic 98, Synthwave and Matrix, plus 15 Nateli Themes with eclipse and space backgrounds (NASA photos redrawn in each theme's colors; NASA does not endorse subsnip).
+There are 34 themes in the corner, from plain Dark to Frutiger Aero, XP Luna and Classic 98. 15 of them are Nateli Themes, with eclipse and space backgrounds from [Nateli Linux](https://github.com/ddddaaaattttoooo/nateli). Most of those are NASA photos redrawn in each theme's colors. NASA does not endorse subsnip.
 
 ## How matching works
 
@@ -222,7 +164,6 @@ Every match must be an official release by the right artist, within 3 seconds of
 
 Everything is saved as **320 kbps MP3**, about 140 MB per hour of music. Lyrics come from [LRCLIB](https://lrclib.net).
 
-> **Note**
 > subsnip is for personal use. It downloads from YouTube Music and SoundCloud through [yt-dlp](https://github.com/yt-dlp/yt-dlp) and never touches Spotify's audio or any DRM-protected stream. Only download music you have the right to, and follow the terms of the services you use.
 
 ## Troubleshooting
@@ -230,7 +171,7 @@ Everything is saved as **320 kbps MP3**, about 140 MB per hour of music. Lyrics 
 <details>
 <summary><b>A song is in <code>failed.txt</code></b></summary>
 
-No official upload with the same length was found. That's on purpose: subsnip won't guess. Add your own copy and list it in `skip.txt`.
+It didn't find an official upload with the same length, and it won't guess. Add your own copy and list it in `skip.txt`.
 
 </details>
 
@@ -262,9 +203,9 @@ A public playlist page only shows the first 100 songs, and reading playlists dir
 
 </details>
 
-## Contributing
+## Bugs and ideas
 
-Found a bug or have an idea? Open an [issue](https://gitlab.com/ddddaaaattttoooo/subsnip/-/issues) or a merge request. Run the tests first:
+Open an [issue](https://gitlab.com/ddddaaaattttoooo/subsnip/-/issues) or a merge request. If you change code, run the tests first:
 
 ```sh
 python3 test_subsnip.py
