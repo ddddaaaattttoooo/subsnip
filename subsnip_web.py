@@ -145,6 +145,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "max-age=86400")
             self.end_headers()
             return self.wfile.write(subsnip_sound.DONE_MP3)
+        if url.path.startswith("/art/"):  # backgrounds of the Nateli Themes
+            import subsnip_art
+            data = subsnip_art.get(url.path[5:].removesuffix(".webp"))
+            if not data:
+                return self.send({"error": "not found"}, code=404)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/webp")
+            self.send_header("Cache-Control", "max-age=86400")
+            self.end_headers()
+            return self.wfile.write(data)
         if url.path == "/cover":  # small Spotify cover for the song list (an <img> can't send the token; it only redirects)
             uri = urllib.parse.parse_qs(url.query).get("uri", [""])[0]
             if not subsnip.SPOTIFY.search(uri.replace("spotify:track:", "https://open.spotify.com/track/")):
@@ -287,27 +297,27 @@ PAGE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>subsnip - Web UI</title>
+<title>subsnip</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -12 64 64'%3E%3Crect x='-8' y='-12' width='64' height='64' rx='14' fill='%231e1e20'/%3E%3Cg fill='none' stroke='%23f5f5f7' stroke-width='5' stroke-linecap='round'%3E%3Cellipse cx='9' cy='9' rx='6' ry='5.5'/%3E%3Cellipse cx='9' cy='31' rx='6' ry='5.5'/%3E%3Cpath d='M14 12.5 45 30M14 27.5 45 10'/%3E%3C/g%3E%3C/svg%3E">
 <style>
+  :root { --field: color-mix(in srgb, var(--text) 6%, transparent); --edge: color-mix(in srgb, var(--text) 28%, transparent); }
   :root, [data-theme=light] {
     color-scheme: light;
-    --bg: #f5f6f8; --surface: #fff; --text: #1d2125; --muted: #687078; --line: #e2e5e9;
-    --accent: #2b74d4; --accent-text: #fff; --ok: #2a8a4a; --warn: #b5651d;
+    --bg: #fff; --surface: #fff; --text: #1e1e20; --muted: #5f6068; --line: #dedee3;
+    --accent: #1e1e20; --accent-text: #fff; --ok: #1f7a3e; --warn: #a3401a;
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme]) { color-scheme: dark; --bg: #15171a; --surface: #1d2024; --text: #e6e8eb; --muted: #9aa1a9; --line: #2d3238;
-      --accent: #5b9cf0; --accent-text: #0d1726; --ok: #5cc27e; --warn: #e0a060; }
+    :root:not([data-theme]) { color-scheme: dark; --bg: #1e1e20; --surface: #1e1e20; --text: #f5f5f7; --muted: #a7a7af; --line: #38383c;
+      --accent: #f5f5f7; --accent-text: #1e1e20; --ok: #6ccb8b; --warn: #f0a070; }
   }
-  [data-theme=dark] { color-scheme: dark; --bg: #15171a; --surface: #1d2024; --text: #e6e8eb; --muted: #9aa1a9; --line: #2d3238;
-    --accent: #5b9cf0; --accent-text: #0d1726; --ok: #5cc27e; --warn: #e0a060; }
+  [data-theme=dark] { color-scheme: dark; --bg: #1e1e20; --surface: #1e1e20; --text: #f5f5f7; --muted: #a7a7af; --line: #38383c;
+    --accent: #f5f5f7; --accent-text: #1e1e20; --ok: #6ccb8b; --warn: #f0a070; }
   [data-theme=amoled] { color-scheme: dark; --bg: #000; --surface: #000; --text: #f2f2f2; --muted: #8a8a8a; --line: #262626;
-    --accent: #6ea8ff; --accent-text: #000; --ok: #5cc27e; --warn: #e0a060; }
+    --accent: #f2f2f2; --accent-text: #000; --ok: #5cc27e; --warn: #e0a060; }
   /* Frutiger Aero: sky, grass, glass, glossy green */
   [data-theme=aero] { color-scheme: light; --bg: #dff3ff; --surface: #fff; --text: #17405e; --muted: #4f7590; --line: rgba(255,255,255,.9);
     --accent: #3dbb5a; --accent-text: #fff; --ok: #2a8a3a; --warn: #b5651d; --radius: 20px; --r: 99px; --r-sm: 99px;
     --font: "Segoe UI", Frutiger, "Frutiger Linotype", "Noto Sans", sans-serif;
-    --bg-image: radial-gradient(ellipse 120% 55% at 50% 118%, #9be38a 0 38%, transparent 39%),
-      radial-gradient(ellipse 140% 65% at 15% 125%, #6fcf6a 0 40%, transparent 41%), linear-gradient(180deg, #8fd3f7, #e4f6ff 70%);
     --panel: rgba(255,255,255,.58); --blur: blur(18px) saturate(1.3); --shadow: 0 20px 50px rgba(23,64,94,.18), inset 0 1px 0 #fff;
     --btn: linear-gradient(180deg, #fff 0 50%, #e6f3fb 51%);
     --primary-bg: linear-gradient(180deg, #8ee59b 0%, #4cc767 49%, #34ad50 50%, #3dbb5a 100%);
@@ -316,18 +326,14 @@ PAGE = r"""<!doctype html>
   [data-theme=darkaero] { color-scheme: dark; --bg: #07131f; --surface: #0e2133; --text: #e3f4ff; --muted: #8fb3c9; --line: rgba(160,220,255,.18);
     --accent: #2fc4ff; --accent-text: #00121f; --ok: #5be08a; --warn: #ffb35c; --radius: 20px; --r: 99px; --r-sm: 99px;
     --font: "Segoe UI", Frutiger, "Frutiger Linotype", "Noto Sans", sans-serif;
-    --bg-image: radial-gradient(ellipse 80% 50% at 20% 0%, rgba(47,196,255,.25), transparent 60%),
-      radial-gradient(ellipse 70% 50% at 90% 100%, rgba(40,220,170,.18), transparent 60%), linear-gradient(180deg, #0a2236, #04090f);
     --panel: rgba(14,33,51,.55); --blur: blur(18px) saturate(1.4); --shadow: 0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12);
     --btn: linear-gradient(180deg, rgba(255,255,255,.12) 0 50%, rgba(255,255,255,.04) 51%);
     --primary-bg: linear-gradient(180deg, #8be3ff 0%, #36c8ff 49%, #129fe0 50%, #2fc4ff 100%);
-    --primary-shadow: 0 0 22px rgba(47,196,255,.45), inset 0 1px 0 rgba(255,255,255,.6); }
+    --primary-shadow: 0 4px 12px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.6); }
   /* Frutiger Eco: leaves, water, soft daylight */
   [data-theme=eco] { color-scheme: light; --bg: #eaf7ec; --surface: #fff; --text: #1f3d2b; --muted: #5a7a64; --line: rgba(255,255,255,.85);
     --accent: #1f9e8f; --accent-text: #fff; --ok: #2f8a3e; --warn: #b5651d; --radius: 22px; --r: 99px; --r-sm: 99px;
     --font: "Segoe UI", Frutiger, "Frutiger Linotype", "Noto Sans", sans-serif;
-    --bg-image: radial-gradient(circle at 85% 10%, rgba(255,250,200,.9), transparent 30%),
-      radial-gradient(ellipse 90% 60% at 0% 100%, #a8e6b0 0 35%, transparent 36%), linear-gradient(180deg, #c8f0e8, #f1fbf2 75%);
     --panel: rgba(255,255,255,.62); --blur: blur(14px); --shadow: 0 16px 40px rgba(31,90,60,.15);
     --primary-bg: linear-gradient(180deg, #5fd6c4, #1f9e8f); --primary-shadow: 0 6px 16px rgba(31,158,143,.3), inset 0 1px 0 rgba(255,255,255,.5); }
   /* Frutiger Metro: flat, square, one strong colour */
@@ -335,23 +341,20 @@ PAGE = r"""<!doctype html>
     --accent: #0078d7; --accent-text: #fff; --ok: #60c050; --warn: #f7a035; --radius: 0; --r: 0; --r-sm: 0;
     --font: "Segoe UI", "Selawik", "Noto Sans", sans-serif; }
   [data-theme=metro] h1 { font-weight: 200; font-size: 46px; letter-spacing: -.02em; text-transform: lowercase; line-height: 1.1; }
-  [data-theme=metro] h1 span { font-weight: 200; }
   [data-theme=metro] header p { font-weight: 300; font-size: 17px; }
-  [data-theme=metro] .panel { border: 0; background: transparent; padding: 0; }
+  [data-theme=metro] .panel { border: 0; background: var(--bg); padding: 0 24px 24px 0; }
   [data-theme=metro] label.step, [data-theme=metro] h2, [data-theme=metro] .pick-head b, [data-theme=metro] .status b {
     font-weight: 300; font-size: 22px; text-transform: lowercase; }
-  [data-theme=metro] .drop, [data-theme=metro] .where, [data-theme=metro] .songs { border: 2px solid #3a3a3a; background: #262626; }
+  [data-theme=metro] .csv, [data-theme=metro] .where { background: #262626; }
   [data-theme=metro] input[type=text], [data-theme=metro] select { background: #fff; color: #000; border: 2px solid #fff; }
   [data-theme=metro] input[type=text]::placeholder { color: #707070; }
   [data-theme=metro] input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-  [data-theme=metro] .btn { background: transparent; border: 2px solid #fff; font-weight: 600; }
+  [data-theme=metro] .btn { background: var(--bg); border: 2px solid #fff; font-weight: 600; }
   [data-theme=metro] .btn:hover { background: #fff; color: #000; }
   [data-theme=metro] .primary { text-align: left; padding: 22px 18px 12px; font-size: 20px; font-weight: 300; text-transform: lowercase; }
   [data-theme=metro] .primary:hover { filter: none; outline: 3px solid #fff; outline-offset: -3px; }
-  [data-theme=metro] .bar { height: 4px; border-radius: 0; background: #3a3a3a; }
-  [data-theme=metro] .fill { border-radius: 0; }
-  [data-theme=metro] .drop, [data-theme=metro] .where, [data-theme=metro] .songs, [data-theme=metro] input[type=text],
-  [data-theme=metro] select, [data-theme=metro] .links a, [data-theme=metro] .theme-list, [data-theme=metro] dialog { border-radius: 0; }
+  [data-theme=metro] .csv, [data-theme=metro] .where, [data-theme=metro] input[type=text],
+  [data-theme=metro] select, [data-theme=metro] .theme-list, [data-theme=metro] dialog { border-radius: 0; }
   [data-theme=metro] body::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: 6px; background: var(--accent); }
   /* Terminal: green phosphor on black */
   [data-theme=terminal] { color-scheme: dark; --bg: #000; --surface: #050805; --text: #33ff66; --muted: #1fa84a; --line: #134d26;
@@ -361,25 +364,17 @@ PAGE = r"""<!doctype html>
   /* Matrix: falling-code green with a glow */
   [data-theme=matrix] { color-scheme: dark; --bg: #000; --surface: rgba(0,12,4,.85); --text: #00ff41; --muted: #00a82b; --line: #0b3d18;
     --accent: #00ff41; --accent-text: #000; --ok: #00ff41; --warn: #d4ff00; --radius: 4px; --r: 4px; --r-sm: 4px;
-    --font: ui-monospace, "DejaVu Sans Mono", monospace;
-    --bg-image: repeating-linear-gradient(90deg, rgba(0,255,65,.06) 0 2px, transparent 2px 28px),
-      linear-gradient(180deg, rgba(0,255,65,.08), transparent 40%);
-    --shadow: 0 0 30px rgba(0,255,65,.12); --primary-shadow: 0 0 18px rgba(0,255,65,.5); }
-  [data-theme=matrix] body { text-shadow: 0 0 6px rgba(0,255,65,.45); }
+    --font: ui-monospace, "DejaVu Sans Mono", monospace; }
   /* Dot Matrix: monochrome, dot grid, one red accent */
   [data-theme=dot] { color-scheme: dark; --bg: #000; --surface: #0b0b0b; --text: #f5f5f5; --muted: #8c8c8c; --line: #2a2a2a;
     --accent: #d71921; --accent-text: #fff; --ok: #f5f5f5; --warn: #d71921; --radius: 18px; --r: 99px; --r-sm: 99px;
-    --font: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace;
-    --bg-image: radial-gradient(circle, #262626 1px, transparent 1.4px) 0 0 / 14px 14px; }
+    --font: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace; }
   [data-theme=dot] h1 { text-transform: uppercase; letter-spacing: .12em; }
   [data-theme=dot] .finished .ok::first-letter { color: var(--accent); }
   /* XP Luna: blue title bar, beige window, green start button, sky over a green hill */
   [data-theme=xp] { color-scheme: light; --bg: #6b9be0; --surface: #ece9d8; --text: #000; --muted: #4d4d4d; --line: #aca899;
     --accent: #2a8a2a; --accent-text: #fff; --ok: #2a8a2a; --warn: #b5341d; --radius: 8px 8px 0 0; --r: 6px; --r-sm: 3px;
     --font: Tahoma, Verdana, "DejaVu Sans", "Noto Sans", sans-serif;
-    --bg-image: radial-gradient(ellipse 140% 55% at 40% 120%, #6fbf3a 0 45%, #4f9a2a 55%, transparent 56%),
-      radial-gradient(ellipse 50% 18% at 70% 22%, rgba(255,255,255,.85), transparent 70%),
-      radial-gradient(ellipse 35% 12% at 20% 30%, rgba(255,255,255,.7), transparent 70%), linear-gradient(180deg, #3d7bd9, #a9c9f2 70%);
     --btn: linear-gradient(180deg, #fff, #ece9d8 85%, #d6d0bc); --shadow: 3px 3px 10px rgba(0,0,0,.35);
     --primary-bg: linear-gradient(180deg, #5fc35f 0%, #3c9a3c 45%, #2a8a2a 55%, #3fa03f 100%);
     --primary-shadow: inset 0 1px 0 rgba(255,255,255,.5), 1px 1px 2px rgba(0,0,0,.4); --primary-text-shadow: 1px 1px 1px rgba(0,0,0,.5); }
@@ -392,9 +387,7 @@ PAGE = r"""<!doctype html>
     background: linear-gradient(180deg, #e8795a, #c4381c); }
   [data-theme=xp] .btn { border-color: #003c74; }
   [data-theme=xp] input[type=text], [data-theme=xp] select { background: #fff; border-color: #7f9db9; border-radius: 0; }
-  [data-theme=xp] h1, [data-theme=xp] header p { color: #fff; text-shadow: 1px 1px 2px rgba(0,0,0,.45); }
-  [data-theme=xp] h1 span { color: #dbe8ff; }
-  [data-theme=xp] .theme { color: #fff; }
+  [data-theme=xp] h1, [data-theme=xp] h1 svg, [data-theme=xp] header p { color: #fff; text-shadow: 1px 1px 2px rgba(0,0,0,.45); }
   /* Classic 98: teal desktop, grey bevelled window, navy title bar */
   [data-theme=classic98] { color-scheme: light; --bg: #008080; --surface: #c0c0c0; --text: #000; --muted: #3a3a3a; --line: #808080;
     --accent: #000080; --accent-text: #fff; --ok: #006400; --warn: #800000; --radius: 0; --r: 0; --r-sm: 0;
@@ -405,37 +398,26 @@ PAGE = r"""<!doctype html>
   [data-theme=classic98] .panel { position: relative; padding-top: 48px; }
   [data-theme=classic98] .panel::before { content: "subsnip"; position: absolute; left: 3px; right: 3px; top: 3px; height: 22px; padding: 0 6px;
     display: flex; align-items: center; color: #fff; font-weight: 700; font-size: 13px; background: linear-gradient(90deg, #000080, #1084d0); }
-  [data-theme=classic98] input[type=text], [data-theme=classic98] select, [data-theme=classic98] .where, [data-theme=classic98] .songs, [data-theme=classic98] .drop {
+  [data-theme=classic98] input[type=text], [data-theme=classic98] select, [data-theme=classic98] .where, [data-theme=classic98] .songs, [data-theme=classic98] .csv {
     background: #fff; border: 0; box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #0a0a0a; }
-  [data-theme=classic98] h1, [data-theme=classic98] header p, [data-theme=classic98] h1 span { color: #fff; }
+  [data-theme=classic98] h1, [data-theme=classic98] h1 svg, [data-theme=classic98] header p { color: #fff; }
   /* Y2K Chrome: brushed silver, holographic shine, bubbly blue */
   [data-theme=y2k] { color-scheme: light; --bg: #dfe6ee; --surface: #f4f7fa; --text: #1b2533; --muted: #5d6b7c; --line: #b8c3cf;
     --accent: #2f7bff; --accent-text: #fff; --ok: #1f9e5a; --warn: #c2561d; --radius: 26px; --r: 99px; --r-sm: 99px;
     --font: "Trebuchet MS", "Verdana", "DejaVu Sans", sans-serif;
-    --bg-image: radial-gradient(ellipse 60% 40% at 15% 10%, rgba(255,160,230,.35), transparent 70%),
-      radial-gradient(ellipse 60% 40% at 85% 90%, rgba(120,220,255,.4), transparent 70%), linear-gradient(160deg, #eef2f7, #c9d3de 60%, #eef2f7);
     --panel: linear-gradient(180deg, #ffffff, #e3e9f0 50%, #d4dce6 51%, #eef2f7); --shadow: 0 14px 40px rgba(40,60,90,.25), inset 0 1px 0 #fff;
     --btn: linear-gradient(180deg, #fff, #dbe2ea 50%, #cfd8e2 51%, #eef2f7);
     --primary-bg: linear-gradient(180deg, #9cc5ff 0%, #4f93ff 49%, #2f7bff 50%, #5aa0ff 100%);
     --primary-shadow: 0 6px 18px rgba(47,123,255,.4), inset 0 1px 0 rgba(255,255,255,.8); --primary-text-shadow: 0 1px 1px rgba(0,30,90,.45); }
-  [data-theme=y2k] h1 { background: linear-gradient(180deg, #8a99ab, #2d3a4b 55%, #6b7a8e); -webkit-background-clip: text; background-clip: text; color: transparent; }
   /* Synthwave: neon sunset over a grid */
   [data-theme=synthwave] { color-scheme: dark; --bg: #140726; --surface: rgba(30,10,55,.82); --text: #ffe9ff; --muted: #c08ee0; --line: #4b2470;
-    --accent: #ff3ea5; --accent-text: #fff; --ok: #3ef5d4; --warn: #ffd23e; --radius: 12px; --r: 8px; --r-sm: 6px;
-    --bg-image: linear-gradient(transparent 62%, rgba(255,62,165,.0) 62%),
-      repeating-linear-gradient(0deg, rgba(255,62,165,.35) 0 1px, transparent 1px 34px) 0 62vh / 100% 38vh no-repeat,
-      repeating-linear-gradient(90deg, rgba(255,62,165,.25) 0 1px, transparent 1px 60px) 0 62vh / 100% 38vh no-repeat,
-      radial-gradient(circle at 84% 62%, #ffcf4a 0 7%, #ff6b8a 11%, transparent 11.5%),
-      linear-gradient(180deg, #140726, #3a0d5c 45%, #8a1f73 62%, #140726 62.2%);
-    --shadow: 0 0 40px rgba(255,62,165,.18); --primary-shadow: 0 0 20px rgba(255,62,165,.55);
-    --primary-bg: linear-gradient(90deg, #ff3ea5, #b03eff); }
-  [data-theme=synthwave] h1 { color: #fff; text-shadow: 0 0 8px #ff3ea5, 0 0 18px #ff3ea5; }
-  [data-theme=synthwave] h1 span { color: #7ff3ff; text-shadow: 0 0 8px #3ecbff; }
+    --accent: #ffc93e; --accent-text: #2a0b3d; --ok: #3ef5d4; --warn: #ffd23e; --radius: 12px; --r: 8px; --r-sm: 6px;
+    --primary-bg: #ffc93e; }
+  [data-theme=synthwave] h1 svg { color: #7ff3ff; }
   /* Click Wheel: white plastic, brushed steel, blue selection bar */
   [data-theme=clickwheel] { color-scheme: light; --bg: #e7e8ea; --surface: #fff; --text: #141414; --muted: #6d6f73; --line: #d6d8db;
     --accent: #2d7be0; --accent-text: #fff; --ok: #2a8a4a; --warn: #b5651d; --radius: 28px; --r: 14px; --r-sm: 12px;
     --font: "Helvetica Neue", Helvetica, Arial, "Noto Sans", sans-serif;
-    --bg-image: linear-gradient(180deg, #f7f7f8, #d9dadd);
     --panel: linear-gradient(180deg, #ffffff, #f4f5f6); --shadow: 0 1px 0 #fff inset, 0 18px 40px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04);
     --primary-bg: linear-gradient(180deg, #6fb0ff, #2d7be0 55%, #1f66c9); --primary-shadow: inset 0 1px 0 rgba(255,255,255,.5);
     --btn: linear-gradient(180deg, #fff, #eceef0); }
@@ -443,7 +425,6 @@ PAGE = r"""<!doctype html>
   [data-theme=aqua] { color-scheme: light; --bg: #ececec; --surface: #f6f6f6; --text: #111; --muted: #5c5c5c; --line: #b9b9b9;
     --accent: #2a7fe0; --accent-text: #fff; --ok: #2a8a3a; --warn: #c2412d; --radius: 9px 9px 6px 6px; --r: 99px; --r-sm: 99px;
     --font: "Lucida Grande", "Lucida Sans Unicode", "Helvetica Neue", Helvetica, "DejaVu Sans", sans-serif;
-    --bg-image: repeating-linear-gradient(0deg, #f3f3f3 0 2px, #e6e6e6 2px 4px);
     --panel: repeating-linear-gradient(0deg, #fafafa 0 2px, #f0f0f0 2px 4px); --shadow: 0 14px 34px rgba(0,0,0,.35);
     --btn: linear-gradient(180deg, #fff 0%, #f1f1f1 45%, #dcdcdc 55%, #f4f4f4 100%);
     --primary-bg: linear-gradient(180deg, #b8dcff 0%, #5aa6f2 45%, #2a7fe0 55%, #6ebcff 100%);
@@ -463,177 +444,234 @@ PAGE = r"""<!doctype html>
   [data-theme=aqua] input[type=text], [data-theme=aqua] select { background: #fff; border-color: #9a9a9a; box-shadow: inset 0 1px 2px rgba(0,0,0,.25); }
   /* Void: near-black with violet */
   [data-theme=void] { color-scheme: dark; --bg: #0a0910; --surface: #121019; --text: #e7e3f3; --muted: #8d86a3; --line: #241f33;
-    --accent: #8b5cf6; --accent-text: #fff; --ok: #6fd39a; --warn: #f0a867;
-    --bg-image: radial-gradient(ellipse 60% 40% at 50% 0%, rgba(139,92,246,.14), transparent 70%); }
-  /* Aero extras: glass bubbles, white swooshes, glossy panel sheen */
-  [data-theme=aero] body::before, [data-theme=darkaero] body::before, [data-theme=aero] body::after, [data-theme=darkaero] body::after {
-    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1; }
-  [data-theme=aero] body::before { background:
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(6% + 22px) calc(14% + 19px) / 38px 38px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.08) 55%, rgba(200,240,255,.35) 80%, rgba(255,255,255,.85) 93%, transparent 100%) 6% 14% / 120px 120px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(14% + 13px) calc(62% + 11px) / 22px 22px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.08) 55%, rgba(200,240,255,.35) 80%, rgba(255,255,255,.85) 93%, transparent 100%) 14% 62% / 70px 70px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(88% + 31px) calc(10% + 27px) / 54px 54px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.08) 55%, rgba(200,240,255,.35) 80%, rgba(255,255,255,.85) 93%, transparent 100%) 88% 10% / 170px 170px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(93% + 14px) calc(55% + 13px) / 26px 26px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.08) 55%, rgba(200,240,255,.35) 80%, rgba(255,255,255,.85) 93%, transparent 100%) 93% 55% / 80px 80px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(80% + 8px) calc(78% + 7px) / 15px 15px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.08) 55%, rgba(200,240,255,.35) 80%, rgba(255,255,255,.85) 93%, transparent 100%) 80% 78% / 46px 46px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(4% + 10px) calc(86% + 9px) / 17px 17px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.08) 55%, rgba(200,240,255,.35) 80%, rgba(255,255,255,.85) 93%, transparent 100%) 4% 86% / 54px 54px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(70% + 6px) calc(24% + 6px) / 12px 12px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.08) 55%, rgba(200,240,255,.35) 80%, rgba(255,255,255,.85) 93%, transparent 100%) 70% 24% / 36px 36px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(24% + 7px) calc(30% + 6px) / 13px 13px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.08) 55%, rgba(200,240,255,.35) 80%, rgba(255,255,255,.85) 93%, transparent 100%) 24% 30% / 40px 40px no-repeat; }
-  [data-theme=aero] body::after { background:
-      radial-gradient(ellipse 90% 40% at 50% 112%, transparent 62%, rgba(255,255,255,.75) 63.5%, transparent 66%),
-      radial-gradient(ellipse 110% 50% at 30% 118%, transparent 64%, rgba(255,255,255,.5) 65%, transparent 67.5%),
-      radial-gradient(ellipse 60% 40% at 100% 0%, rgba(255,255,255,.65), transparent 60%); }
+    --accent: #8b5cf6; --accent-text: #fff; --ok: #6fd39a; --warn: #f0a867; }
   [data-theme=aero] { --panel: linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,.35) 90px, rgba(255,255,255,.55) 91px, rgba(255,255,255,.5)); }
-  [data-theme=darkaero] body::before { background:
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(8% + 20px) calc(18% + 18px) / 35px 35px no-repeat,
-      radial-gradient(circle closest-side, rgba(80,200,255,.04) 55%, rgba(80,200,255,.18) 80%, rgba(170,235,255,.6) 93%, transparent 100%) 8% 18% / 110px 110px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(90% + 27px) calc(14% + 24px) / 48px 48px no-repeat,
-      radial-gradient(circle closest-side, rgba(80,200,255,.04) 55%, rgba(80,200,255,.18) 80%, rgba(170,235,255,.6) 93%, transparent 100%) 90% 14% / 150px 150px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(94% + 13px) calc(64% + 11px) / 22px 22px no-repeat,
-      radial-gradient(circle closest-side, rgba(80,200,255,.04) 55%, rgba(80,200,255,.18) 80%, rgba(170,235,255,.6) 93%, transparent 100%) 94% 64% / 70px 70px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(5% + 11px) calc(74% + 10px) / 19px 19px no-repeat,
-      radial-gradient(circle closest-side, rgba(80,200,255,.04) 55%, rgba(80,200,255,.18) 80%, rgba(170,235,255,.6) 93%, transparent 100%) 5% 74% / 60px 60px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(76% + 7px) calc(84% + 6px) / 13px 13px no-repeat,
-      radial-gradient(circle closest-side, rgba(80,200,255,.04) 55%, rgba(80,200,255,.18) 80%, rgba(170,235,255,.6) 93%, transparent 100%) 76% 84% / 40px 40px no-repeat,
-      radial-gradient(circle closest-side, rgba(255,255,255,.95), transparent) calc(22% + 6px) calc(40% + 5px) / 11px 11px no-repeat,
-      radial-gradient(circle closest-side, rgba(80,200,255,.04) 55%, rgba(80,200,255,.18) 80%, rgba(170,235,255,.6) 93%, transparent 100%) 22% 40% / 34px 34px no-repeat; }
-  [data-theme=darkaero] body::after { inset: -20%; filter: blur(60px); opacity: .8; animation: aurora 24s ease-in-out infinite alternate;
-    background: radial-gradient(ellipse 40% 18% at 30% 30%, rgba(47,196,255,.55), transparent 70%),
-      radial-gradient(ellipse 35% 15% at 70% 45%, rgba(40,230,170,.45), transparent 70%),
-      radial-gradient(ellipse 30% 14% at 50% 70%, rgba(110,90,255,.35), transparent 70%); }
-  @keyframes aurora { to { transform: translate(6%, -4%) rotate(8deg); } }
   [data-theme=darkaero] { --panel: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 90px, rgba(14,33,51,.55) 91px, rgba(14,33,51,.5)); }
   [data-theme=aero] .primary, [data-theme=darkaero] .primary { position: relative; overflow: hidden; }
   [data-theme=aero] .primary::before, [data-theme=darkaero] .primary::before { content: ""; position: absolute; left: 8px; right: 8px; top: 2px;
     height: 46%; border-radius: 99px; background: linear-gradient(180deg, rgba(255,255,255,.7), rgba(255,255,255,.08)); pointer-events: none; }
-  #rain { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .35; }
+  #rain { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .7; }
   main { position: relative; z-index: 1; }
-  @media (prefers-reduced-motion: reduce) { [data-theme=darkaero] body::after { animation: none; } }
   [data-theme=sepia] { color-scheme: light; --bg: #f3ecdf; --surface: #fbf6ec; --text: #3b3226; --muted: #7d705e; --line: #e2d7c3;
     --accent: #9a5b2e; --accent-text: #fff; --ok: #4f7a3a; --warn: #a3471f; }
+  /* themes with a picture (data-art): the page sits on the left, the picture fills the rest */
+  [data-art] { --scrim: color-mix(in srgb, var(--bg) 82%, transparent), color-mix(in srgb, var(--bg) 45%, transparent) 42%, transparent 66%;
+    --bg-image: linear-gradient(90deg, var(--scrim)), var(--art) 72% 50% / cover no-repeat; }
+  :is([data-theme=classic98], [data-theme=metro], [data-theme=clickwheel], [data-theme=sepia], [data-theme=dot]) { --scrim: transparent, transparent; }
+  :is([data-theme=aqua], [data-theme=aero], [data-theme=y2k], [data-theme=eco]) { --scrim: rgba(255,255,255,.55), rgba(255,255,255,.25) 40%, transparent 60%; }
+  :is([data-theme^=n-], [data-theme=void]) .panel { background: color-mix(in srgb, var(--bg) 74%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 14px; padding: 24px; }
+  [data-theme=sepia] { --art: url(/art/retro-sepia.webp); }
+  [data-theme=aero] { --art: url(/art/retro-aero.webp); }
+  [data-theme=darkaero] { --art: url(/art/retro-darkaero.webp); }
+  [data-theme=eco] { --art: url(/art/retro-eco.webp); }
+  [data-theme=metro] { --art: url(/art/retro-metro.webp); }
+  [data-theme=xp] { --art: url(/art/retro-xp.webp); }
+  [data-theme=classic98] { --art: url(/art/retro-classic98.webp); }
+  [data-theme=y2k] { --art: url(/art/retro-y2k.webp); }
+  [data-theme=synthwave] { --art: url(/art/retro-synthwave.webp); }
+  [data-theme=clickwheel] { --art: url(/art/retro-clickwheel.webp); }
+  [data-theme=aqua] { --art: url(/art/retro-aqua.webp); }
+  [data-theme=terminal] { --art: url(/art/retro-terminal.webp); }
+  [data-theme=void] { --art: url(/art/retro-void.webp); }
+  [data-theme=dot] { --art: url(/art/retro-dot.webp); }
+  [data-theme=xp] { --scrim: rgba(18,58,150,.62), rgba(18,58,150,.4) 35%, transparent 60%; }
+  /* printed and terminal themes sit straight on their background, no card */
+  :is([data-theme=sepia], [data-theme=terminal], [data-theme=dot]) .panel { background: var(--bg); border: 0; border-radius: 0; padding: 0 24px 24px 0; box-shadow: none; }
+  [data-theme=sepia] { --font: Charter, "Bitstream Charter", Georgia, "Noto Serif", serif; }
+  @media (min-width: 1000px) { /* the picture fades out beside the form */
+    :is([data-theme=sepia], [data-theme=terminal], [data-theme=dot], [data-theme=metro]) body { --edge-at: calc(clamp(32px, 6vw, 120px) + 600px); --bg-image: linear-gradient(90deg, var(--bg) var(--edge-at), transparent calc(var(--edge-at) + 160px)), var(--art) 72% 50% / cover no-repeat; }
+    :is([data-theme=sepia], [data-theme=terminal], [data-theme=dot], [data-theme=metro]) body:has(#pick:not(.hidden)) { --edge-at: calc(clamp(32px, 6vw, 120px) + 980px); }
+    :is([data-theme=sepia], [data-theme=terminal], [data-theme=dot], [data-theme=metro]) .panel { background: transparent; }
+  }
+  [data-theme=matrix] { --art: linear-gradient(#000, #000); }
+  [data-theme=aero], [data-theme=aqua] { --muted: #35566e; } [data-theme=eco] { --muted: #3f5d49; } [data-theme=sepia] { --muted: #6b5f4e; }
+  [data-theme=n-tsa] { color-scheme: dark; --bg: #1f1b2e; --surface: #2a2440; --text: #f3e6dc; --muted: #b0a5b5; --line: #3a3152;
+    --accent: #f6a96b; --accent-text: #1f1b2e; --ok: #9ccc8a; --warn: #e79488; --art: url(/art/tsa.webp); }
+  [data-theme=n-dusk] { color-scheme: dark; --bg: #0b0f1a; --surface: #131a2a; --text: #e8e3d5; --muted: #94979d; --line: #222b40;
+    --accent: #f2b25c; --accent-text: #0b0f1a; --ok: #8fb98b; --warn: #e57962; --art: url(/art/dusk.webp); }
+  [data-theme=n-mono] { color-scheme: dark; --bg: #000000; --surface: #1a1a1a; --text: #ffffff; --muted: #909090; --line: #333333;
+    --accent: #ffffff; --accent-text: #000000; --ok: #cccccc; --warn: #ff5555; --art: url(/art/mono.webp); }
+  [data-theme=n-ayu] { color-scheme: dark; --bg: #0b0e14; --surface: #1a1f29; --text: #bfbdb6; --muted: #919498; --line: #242936;
+    --accent: #ffb454; --accent-text: #0b0e14; --ok: #aad94c; --warn: #f07178; --art: url(/art/ayu.webp); }
+  [data-theme=n-catppuccin] { color-scheme: dark; --bg: #1e1e2e; --surface: #313244; --text: #cdd6f4; --muted: #a1a8c2; --line: #45475a;
+    --accent: #cba6f7; --accent-text: #1e1e2e; --ok: #a6e3a1; --warn: #f38ba8; --art: url(/art/catppuccin.webp); }
+  [data-theme=n-rosepine] { color-scheme: dark; --bg: #191724; --surface: #1f1d2e; --text: #e0def4; --muted: #a19eb8; --line: #26233a;
+    --accent: #c4a7e7; --accent-text: #191724; --ok: #88a9c2; --warn: #e980a1; --art: url(/art/rosepine.webp); }
+  [data-theme=n-dracula] { color-scheme: dark; --bg: #282a36; --surface: #343746; --text: #f8f8f2; --muted: #b7b9c6; --line: #44475a;
+    --accent: #bd93f9; --accent-text: #282a36; --ok: #50fa7b; --warn: #fca6a4; --art: url(/art/dracula.webp); }
+  [data-theme=n-onedark] { color-scheme: dark; --bg: #282c34; --surface: #30353f; --text: #abb2bf; --muted: #a9b0bd; --line: #3e4451;
+    --accent: #61afef; --accent-text: #282c34; --ok: #98c379; --warn: #aeafbb; --art: url(/art/onedark.webp); }
+  [data-theme=n-synthwave] { color-scheme: dark; --bg: #241b2f; --surface: #34294f; --text: #f4eeff; --muted: #a6a9d1; --line: #495495;
+    --accent: #ff7edb; --accent-text: #241b2f; --ok: #72f1b8; --warn: #fa8896; --art: url(/art/synthwave.webp); }
+  [data-theme=n-nightowl] { color-scheme: dark; --bg: #011627; --surface: #0b2942; --text: #d6deeb; --muted: #91a0a5; --line: #1d3b53;
+    --accent: #82aaff; --accent-text: #011627; --ok: #22da6e; --warn: #e87d7e; --art: url(/art/nightowl.webp); }
+  [data-theme=n-everforest] { color-scheme: dark; --bg: #2d353b; --surface: #343f44; --text: #d3c6aa; --muted: #c6bca2; --line: #475258;
+    --accent: #a7c080; --accent-text: #2d353b; --ok: #b2c28a; --warn: #d7b8a2; --art: url(/art/everforest.webp); }
+  [data-theme=n-osaka-jade] { color-scheme: dark; --bg: #111c18; --surface: #1d2f28; --text: #c1c497; --muted: #9aa482; --line: #23372b;
+    --accent: #71cead; --accent-text: #111c18; --ok: #75a977; --warn: #e3866a; --art: url(/art/osaka-jade.webp); }
+  [data-theme=n-miasma] { color-scheme: dark; --bg: #222222; --surface: #2f2f2b; --text: #c2c2b0; --muted: #a8a898; --line: #3d3d36;
+    --accent: #c9a554; --accent-text: #222222; --ok: #a8ac8d; --warn: #bda48a; --art: url(/art/miasma.webp); }
+  [data-theme=n-tsa-sky] { color-scheme: light; --bg: #eef4fb; --surface: #dde8f5; --text: #1c2b3d; --muted: #4a5b70; --line: #c3d3e6;
+    --accent: #2f6fbf; --accent-text: #eef4fb; --ok: #2e6044; --warn: #943c3c; --art: url(/art/tsa-sky.webp); }
+  [data-theme=n-flexoki] { color-scheme: light; --bg: #fffcf0; --surface: #f2f0e5; --text: #100f0f; --muted: #5c5b57; --line: #dad8ce;
+    --accent: #1f756d; --accent-text: #ffffff; --ok: #50640c; --warn: #a72e28; --art: url(/art/flexoki.webp); }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg-image, none) var(--bg); background-attachment: fixed; color: var(--text); min-height: 100vh;
     font: 16px/1.5 var(--font, system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif); }
-  main { width: min(540px, 100% - 32px); margin: 48px auto 64px; }
-  header { margin-bottom: 28px; }
-  h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -.02em; }
-  h1 span { color: var(--muted); font-weight: 400; }
-  header p { margin: 2px 0 0; color: var(--muted); }
-  .panel { background: var(--panel, var(--surface)); border: 1px solid var(--line); border-radius: var(--radius, 14px); padding: 22px;
+  main { width: min(600px, 100% - 32px); margin: 40px auto 56px; }
+  main:has(#pick:not(.hidden), #run:not(.hidden), #history:not(.hidden)) { width: min(980px, 100% - 32px); }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 36px; }
+  h1 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+  h1 svg { width: 34px; height: 27px; flex: none; color: var(--text); }
+  header p { margin: 6px 0 0; color: var(--muted); }
+  /* the plain themes sit straight on the page; the retro ones keep their window or glass panel */
+  :where([data-theme]:not([data-theme^=n-], [data-theme=light], [data-theme=dark], [data-theme=amoled], [data-theme=sepia], [data-theme=void])) .panel {
+    background: var(--panel, var(--surface)); border: 1px solid var(--line); border-radius: var(--radius, 14px); padding: 22px;
     backdrop-filter: var(--blur, none); -webkit-backdrop-filter: var(--blur, none); box-shadow: var(--shadow, none); }
-  label.step { display: block; font-weight: 600; margin: 0 0 8px; }
-  label.step:not(:first-child) { margin-top: 22px; }
-  .hint { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
-  .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 16px; text-align: center; color: var(--muted); }
-  .drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
-  .drop.ready { border-style: solid; border-color: var(--ok); color: var(--text); }
-  .drop p { margin: 0 0 10px; }
-  .drop strong { color: var(--text); font-weight: 600; }
-  .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 14px 0; }
-  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-  input[type=text] { width: 100%; font: inherit; color: var(--text); background: var(--bg);
-    padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+  label.step, h2 { display: block; font-size: 18px; font-weight: 700; margin: 0 0 10px; }
+  label.step:not(:first-child) { margin-top: 32px; }
+  .hint { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
+  .hint a { color: var(--text); }
+  .drop { border-radius: var(--r-sm, 8px); }
+  .csv { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding: 16px; border-radius: min(var(--r-sm, 8px), 16px); background: var(--field); }
+  .csv p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+  .csv p span { display: block; color: var(--muted); font-size: 14px; }
+  .drop.over .csv { outline: 2px solid var(--accent); }
+  .drop.ready .csv { box-shadow: inset 4px 0 0 var(--ok); }
+  input[type=text] { width: 100%; font: inherit; color: var(--text); background: var(--field);
+    padding: 11px 12px; border: 1px solid var(--edge); border-radius: 8px; }
+  input[type=text]::placeholder { color: var(--muted); opacity: 1; }
   input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
   button { font: inherit; color: var(--text); cursor: pointer; }
-  .btn { background: var(--btn, var(--surface)); border: 1px solid var(--line); border-radius: var(--r-sm, 8px); padding: 7px 14px; font-size: 15px; }
-  .btn:hover { border-color: var(--muted); }
-  .primary { display: block; width: 100%; margin-top: 26px; padding: 12px; border: 0; border-radius: var(--r, 10px);
+  .btn { background: var(--btn, var(--surface)); border: 1px solid var(--edge); border-radius: var(--r-sm, 8px); padding: 7px 14px; font-size: 15px; white-space: nowrap; }
+  .btn:hover { border-color: var(--text); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .primary { display: block; margin-top: 32px; padding: 12px 26px; border: 0; border-radius: var(--r, 8px);
     box-shadow: var(--primary-shadow, none); text-shadow: var(--primary-text-shadow, none);
-    background: var(--primary-bg, var(--accent)); color: var(--accent-text); font-size: 17px; font-weight: 600; }
-  .primary:hover { filter: brightness(1.07); }
+    background: var(--primary-bg, var(--accent)); color: var(--accent-text); font-size: 17px; font-weight: 700; }
+  .primary:hover { filter: opacity(.86); }
   .primary:disabled { opacity: .5; cursor: default; filter: none; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .where { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .where { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: min(var(--r-sm, 8px), 16px); background: var(--field); }
   .where div { flex: 1; min-width: 0; }
-  .where b { display: block; font-weight: 600; }
-  .where span { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 15px; }
-  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
-  .error { color: var(--warn); margin: 14px 0 0; }
+  .where b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .where span { display: block; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; font-size: 15px; }
+  .check input { accent-color: var(--accent); width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+  .error { color: var(--warn); font-weight: 600; margin: 18px 0 0; }
   .hidden { display: none !important; }
 
-  .status { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
-  .status b { font-size: 19px; font-weight: 600; }
-  .status span { color: var(--muted); font-size: 14px; }
-  .bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
-  .fill { height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .4s ease; }
-  .pick-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  /* song list, with the choices beside it */
+  #pick { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 48px; align-items: start; }
+  .pick-head { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
   .pick-head div { flex: 1; min-width: 0; }
-  .pick-head b { display: block; font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
-  .pick-head span { color: var(--muted); font-size: 14px; }
-  .songs { max-height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
-  .songs label { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
-  .songs li:last-child label { border-bottom: 0; }
-  .songs input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+  .pick-head b { display: block; font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .pick-head span { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+  #filter { margin-bottom: 10px; }
+  .songs { max-height: max(320px, 100vh - 270px); overflow-y: auto; }
+  .songs label { display: flex; align-items: center; gap: 12px; padding: 7px 10px 7px 4px; cursor: pointer; }
+  .songs label:hover { background: var(--field); }
+  .songs input { accent-color: var(--accent); width: 18px; height: 18px; flex: none; }
   .songs .t { flex: 1; min-width: 0; }
-  .songs .t b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .songs .t span { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .songs .t b { display: block; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .songs .t span { display: block; color: var(--muted); font-size: 14px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .songs .len { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
-  .settings { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin-top: 18px; }
-  .settings label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 15px; }
-  select { font: inherit; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-  .songs li.have b, .songs li.have .len { color: var(--muted); }
-  .songs .tag-have { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 0 8px; white-space: nowrap; }
-  .songs img { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; flex: none; background: var(--line); }
-  .running { margin: 14px 0 0; color: var(--muted); font-size: 14px; text-align: center; }
-  .linkish { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; }
-  .history { margin-top: 18px; }
-  .history h2 { margin-top: 0; }
-  .history li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .history li:last-child { border-bottom: 0; }
-  .history .t { flex: 1; min-width: 0; }
-  .history .t b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .history .t span { color: var(--muted); font-size: 13px; }
-  .history .btn { font-size: 13px; padding: 4px 10px; }
-  .stop { float: right; margin: 10px 0 0 12px; }
-  .message { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
-  h2 { font-size: 15px; font-weight: 600; margin: 22px 0 6px; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  .now li { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
-  .now .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .now .step { color: var(--muted); font-size: 14px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: blink 1.2s ease-in-out infinite; flex: none; }
-  @keyframes blink { 50% { opacity: .25; } }
-  .finished { max-height: 260px; overflow-y: auto; }
-  .finished li { padding: 5px 0; font-size: 15px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-  .finished .ok::first-letter { color: var(--ok); }
-  .finished .bad { color: var(--muted); }
-  .actions { display: flex; gap: 10px; margin-top: 22px; }
-  .actions .primary { margin: 0; }
-  .actions .btn { flex: none; }
+  .songs li.have b { color: var(--muted); }
+  .songs .tag-have { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .songs img { width: 48px; height: 48px; border-radius: 3px; object-fit: cover; flex: none; background: var(--line); }
+  .songs .none { padding: 14px 4px; color: var(--muted); }
+  .settings { display: grid; gap: 18px; }
+  .settings label { display: grid; gap: 6px; font-weight: 600; font-size: 15px; }
+  select { width: 100%; font: inherit; font-weight: 400; color: var(--text); background: var(--field); border: 1px solid var(--edge); border-radius: 8px; padding: 9px 10px; }
+  .side .check { margin-top: 18px; }
+  .side .actions { flex-direction: column; }
 
-  .theme { position: fixed; top: 16px; right: 20px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
-  .theme { z-index: 5; flex-direction: column; align-items: flex-end; }
+  /* progress: the scissors cut along the dashed line */
+  .status { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 16px; }
+  .status b { font-size: 26px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .status span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar { display: flex; align-items: center; height: 34px; margin: 14px 0 8px; }
+  .bar .fill { width: 0; height: 9px; border: solid var(--text); border-width: 2px 0; transition: width .4s ease; }
+  .bar svg { width: 38px; height: 30px; flex: none; margin: 0 5px 0 -3px; }
+  .bar::after { content: ""; flex: 1; border-top: 2px dashed var(--muted); }
+  .bar.full svg, .bar.full::after { display: none; }
+  .bar.full .fill { width: 100% !important; }
+  .report { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .message { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
+  .lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 48px; margin-top: 28px; }
+  .lists > :only-child, .lists > .hidden + * { grid-column: 1 / -1; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .now li { display: flex; gap: 12px; align-items: baseline; padding: 5px 0; }
+  .now .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .now .step { color: var(--muted); font-size: 14px; }
+  .finished { max-height: max(260px, 100vh - 430px); overflow-y: auto; }
+  .finished li { padding: 5px 0 5px 22px; text-indent: -22px; overflow-wrap: anywhere; }
+  .finished li::first-letter { font-weight: 700; }
+  .finished .ok::first-letter { color: var(--ok); }
+  .finished .bad { color: var(--warn); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .actions .primary { margin: 0; }
+
+  .running { margin: 16px 0 0; }
+  .linkish { background: none; border: 0; padding: 0; color: inherit; font-weight: 600; text-decoration: underline; font-size: inherit; }
+  main:has(#history:not(.hidden)) { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); column-gap: 64px; align-items: start; }
+  main:has(#history:not(.hidden)) > :is(header, nav, #locked) { grid-column: 1 / -1; }
+  .history li { padding: 0 0 18px; }
+  .history b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .history .t span { color: var(--muted); font-size: 14px; }
+  .history .do { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 2px; font-size: 14px; }
+  .history .linkish { padding: 3px 0; }
+
+  .theme { position: relative; z-index: 5; flex: none; font-size: 14px; }
   .theme .btn { font-size: 14px; padding: 5px 12px; }
-  .theme-list { list-style: none; margin: 6px 0 0; padding: 6px; max-height: min(70vh, 520px); overflow-y: auto; min-width: 180px;
-    background: var(--surface); border: 1px solid var(--line); border-radius: min(var(--r-sm, 8px), 12px); box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
-  .theme-list button { width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 10px; font-size: 14px; color: var(--text); }
+  .theme-list { position: absolute; right: 0; top: 100%; margin: 6px 0 0; padding: 6px; max-height: min(70vh, 520px); overflow-y: auto; min-width: 180px;
+    background: var(--bg); border: 1px solid var(--edge); border-radius: min(var(--r-sm, 8px), 12px); box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
+  .theme-list button { width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 10px; font-size: 14px; color: var(--text); text-shadow: none; }
+  .theme-list .group { margin: 6px 0 2px; padding: 10px 10px 4px; border-top: 1px solid var(--edge); color: var(--muted); text-shadow: none; }
+  .theme-list button[aria-current=true] { font-weight: 700; }
   .theme-list button:hover, .theme-list button:focus-visible { background: var(--accent); color: var(--accent-text); outline: none; }
-  @media (max-width: 760px) { .theme { position: static; justify-content: flex-end; margin: 12px 16px 0; } }
-  .links { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; font-size: 14px; margin-top: 18px; }
-  .links a { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; padding: 4px 10px; border: 1px solid var(--line);
-    border-radius: 99px; background: var(--surface); }
-  .links a:hover { color: var(--text); border-color: var(--muted); }
-  dialog { width: min(460px, 100% - 32px); padding: 0; border: 1px solid var(--line); border-radius: 14px;
-    background: var(--surface); color: var(--text); }
-  dialog::backdrop { background: rgb(0 0 0 / .35); }
-  .dlg-head { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  .dlg-head b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dirs { height: 300px; overflow-y: auto; padding: 6px; }
-  .dirs button { width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 7px 10px; }
-  .dirs button:hover, .dirs button:focus-visible { background: var(--bg); }
+  .links { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; margin-top: 48px; }
+  .links a { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; padding: 4px 0; }
+  .links a:hover { color: var(--text); text-decoration: underline; }
+
+  dialog { width: min(480px, 100% - 32px); padding: 0; border: 1px solid var(--edge); border-radius: min(var(--radius, 12px), 14px);
+    background: var(--bg); color: var(--text); }
+  dialog::backdrop { background: rgb(0 0 0 / .45); }
+  .dlg-head { display: flex; gap: 12px; align-items: center; padding: 14px; }
+  .dlg-head b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
+  .dirs { height: 300px; overflow-y: auto; padding: 0 6px; }
+  .dirs button { width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; overflow-wrap: anywhere; }
+  .dirs button:hover, .dirs button:focus-visible { background: var(--field); }
   .dirs .empty { color: var(--muted); padding: 10px; }
-  .dlg-foot { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .mk { display: flex; gap: 8px; padding: 12px 14px 0; }
+  .dlg-error { margin: 10px 14px 0; }
+  .dlg-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px; }
   .dlg-foot .spacer { flex: 1; }
   .dlg-foot .use { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+  [data-art] :is(.links a, header p) { color: var(--text); }
+  :is([data-theme=xp], [data-theme=classic98]) :is(.links a, header p) { color: #fff; }
+  @media (min-width: 1000px) {
+    [data-art] main { margin-left: clamp(32px, 6vw, 120px); }
+    [data-art] main:has(#run:not(.hidden), #history:not(.hidden)) { display: block; width: 600px; }
+    [data-art] .history { margin-top: 20px; }
+    [data-art] .lists { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 999px) { [data-art] { --bg-image: linear-gradient(color-mix(in srgb, var(--bg) 55%, transparent) 0 100%), var(--art) 72% 50% / cover no-repeat; } }
+  @media (max-width: 800px) {
+    :is([data-theme^=n-], [data-theme=void]) .panel { padding: 16px; }
+    main { margin-top: 24px; }
+    header { margin-bottom: 28px; }
+    header p { font-size: 15px; }
+    #pick, .lists, main:has(#history:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
+    .songs { max-height: 52vh; }
+    .side, .history { margin-top: 28px; }
+    .primary { width: 100%; }
+    .csv { flex-wrap: wrap; }
+    .csv p { flex-basis: 100%; }
+    .songs .tag-have { white-space: normal; max-width: 60px; line-height: 1.2; }
+  }
   /* finish easter egg: scissors snip a subscription price tag in half */
-  .snip { position: relative; height: 120px; margin: 18px 0 4px; display: grid; place-items: center; overflow: hidden; }
+  .snip { position: relative; width: 260px; height: 120px; margin: 18px 0 4px; display: grid; place-items: center; overflow: hidden; }
   .snip .tag { position: absolute; top: 22px; display: flex; }
   .snip .half { font-weight: 650; font-size: 22px; padding: 10px 0; background: color-mix(in srgb, var(--accent) 12%, var(--surface));
     border: 1.5px solid var(--accent); color: var(--text); white-space: nowrap; }
@@ -658,26 +696,33 @@ PAGE = r"""<!doctype html>
   @keyframes fallL { to { transform: translate(-40px, 120px) rotate(-35deg); opacity: 0; } }
   @keyframes fallR { to { transform: translate(40px, 120px) rotate(35deg); opacity: 0; } }
   @keyframes show { to { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } .fill { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .bar .fill { transition: none; }
     .snip.go * { animation: none !important; } .snip.go .tag, .snip.go .cut, .snip.go .bubble { display: none; } .snip.go .motto { opacity: 1; } }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>subsnip <span>- Web UI</span></h1>
-    <p>Your playlists on any MP3 player, as the official recordings.</p>
+    <div>
+      <h1>subsnip<svg viewBox="0 0 48 40" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" aria-hidden="true"><ellipse cx="9" cy="9" rx="6" ry="5.5"/><ellipse cx="9" cy="31" rx="6" ry="5.5"/><path d="M14 12.5 45 30M14 27.5 45 10"/></svg></h1>
+      <p>Your playlists on any MP3 player, as the official recordings.</p>
+    </div>
+    <div class="theme">
+      <button type="button" class="btn" id="themeBtn" aria-haspopup="true" aria-expanded="false">Theme</button>
+      <ul class="theme-list" id="themeList" hidden></ul>
+    </div>
   </header>
 
   <form class="panel" id="start">
     <label class="step" for="link">What do you want to download?</label>
     <div class="drop" id="drop">
-      <p id="dropText"><strong>Drop your Exportify CSV here</strong> for a whole playlist</p>
-      <button type="button" class="btn" id="chooseFile">Choose file…</button>
+      <div class="csv">
+        <p id="dropText"></p>
+        <button type="button" class="btn" id="chooseFile">Choose file…</button>
+      </div>
       <input type="file" id="file" accept=".csv,text/csv" hidden>
-      <div class="or">or</div>
-      <input type="text" id="link" placeholder="Paste a Spotify link" autocomplete="off" spellcheck="false">
-      <p class="hint">Albums, EPs, singles, or playlists under 100 songs.</p>
+      <input type="text" id="link" placeholder="Or paste a Spotify link" autocomplete="off" spellcheck="false" aria-describedby="linkHint">
+      <p class="hint" id="linkHint">Links work for albums, EPs, singles and playlists under 100 songs. For anything bigger, export the playlist at <a href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a> and drop the CSV here.</p>
     </div>
 
     <label class="step" id="whereLabel">Where should the music go?</label>
@@ -698,42 +743,49 @@ PAGE = r"""<!doctype html>
   </section>
 
   <form class="panel hidden" id="pick">
-    <div class="pick-head">
-      <div><b id="pickName"></b><span id="pickCount"></span></div>
-      <button type="button" class="btn" id="all">Select none</button>
+    <div>
+      <div class="pick-head">
+        <div><b id="pickName"></b><span id="pickCount"></span></div>
+        <button type="button" class="btn" id="all">Select none</button>
+      </div>
+      <input type="text" id="filter" placeholder="Find a song or artist" aria-label="Find a song or artist" autocomplete="off" spellcheck="false">
+      <ul class="songs" id="songs"></ul>
     </div>
-    <ul class="songs" id="songs"></ul>
+    <div class="side">
+      <div class="settings">
+        <label>Quality
+          <select id="bitrate">
+            <option value="320" selected>320 kbps, best</option>
+            <option value="256">256 kbps</option>
+            <option value="192">192 kbps</option>
+            <option value="128">128 kbps, smallest</option>
+          </select>
+        </label>
+        <label>Songs at once
+          <select id="workers" aria-describedby="workersHint">
+            <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint" id="workersHint">More is faster, but YouTube may pause you sooner.</p>
+      <label class="check"><input type="checkbox" id="lyrics" checked> Add lyrics, synced when available</label>
 
-    <div class="settings">
-      <label>Quality
-        <select id="bitrate">
-          <option value="320" selected>320 kbps (best, about 140 MB per hour)</option>
-          <option value="256">256 kbps (about 115 MB per hour)</option>
-          <option value="192">192 kbps (about 85 MB per hour)</option>
-          <option value="128">128 kbps (smallest, about 58 MB per hour)</option>
-        </select>
-      </label>
-      <label>Songs at once
-        <select id="workers">
-          <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option>
-        </select>
-      </label>
-    </div>
-    <label class="check"><input type="checkbox" id="lyrics" checked> Lyrics (synced when available; off is a bit faster)</label>
-    <p class="hint">More songs at once is faster, but YouTube may pause you sooner.</p>
-
-    <p class="error hidden" id="pickError" role="alert"></p>
-    <div class="actions">
-      <button class="primary" id="dl" type="submit">Download</button>
-      <button class="btn" type="button" id="back">Back</button>
+      <p class="error hidden" id="pickError" role="alert"></p>
+      <div class="actions">
+        <button class="primary" id="dl" type="submit">Download</button>
+        <button class="btn" type="button" id="back">Back</button>
+      </div>
     </div>
   </form>
 
-  <section class="panel hidden" id="run" aria-live="polite">
+  <section class="panel hidden" id="run">
     <div class="status"><b id="count">Starting…</b><span id="eta"></span></div>
-    <div class="bar"><div class="fill" id="fill"></div></div>
-    <button type="button" class="btn stop" id="stop">Stop</button>
-    <p class="message" id="message"></p>
+    <div class="bar" id="bar" role="progressbar" aria-label="Songs finished" aria-valuemin="0"><div class="fill" id="fill"></div><svg viewBox="0 0 48 40" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" aria-hidden="true"><ellipse cx="9" cy="9" rx="6" ry="5.5"/><ellipse cx="9" cy="31" rx="6" ry="5.5"/><path d="M14 12.5 45 30M14 27.5 45 10"/></svg></div>
+    <div class="report">
+      <p class="message" id="message" role="status"></p>
+      <button type="button" class="btn" id="stop">Stop</button>
+    </div>
+    <p class="message hidden" id="queue"></p>
     <div class="snip hidden" id="snip" aria-hidden="true">
       <div class="tag"><span class="half l">$11.99</span><span class="half r">&nbsp;/ month</span></div>
       <svg class="cut" width="34" height="44" viewBox="0 0 34 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
@@ -741,15 +793,16 @@ PAGE = r"""<!doctype html>
       <span class="bubble">All done!</span>
       <span class="motto">Snip it. Keep it.</span>
     </div>
-    <p class="message hidden" id="queue"></p>
-    <div id="nowBox"><h2>Working on</h2><ul class="now" id="now"></ul></div>
-    <h2>Finished</h2>
-    <ul class="finished" id="finished"></ul>
-    <div class="actions hidden" id="after">
-      <button class="primary" type="button" id="open">Open folder</button>
+    <div class="actions">
+      <button class="primary hidden" type="button" id="open">Open folder</button>
       <button class="btn hidden" type="button" id="retry">Try again</button>
+      <button class="btn" type="button" id="again">Download more</button>
     </div>
-    <div class="actions"><button class="btn" type="button" id="again">Download more</button></div>
+    <p class="error hidden" id="runError" role="alert"></p>
+    <div class="lists">
+      <div id="nowBox"><h2>Working on</h2><ul class="now" id="now"></ul></div>
+      <div id="finishedBox"><h2>Finished</h2><ul class="finished" id="finished"></ul></div>
+    </div>
   </section>
   <nav class="links" aria-label="subsnip links"><!-- brand icons: Simple Icons, CC0 -->
   <a href="https://github.com/ddddaaaattttoooo/subsnip" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>GitHub</a>
@@ -759,15 +812,11 @@ PAGE = r"""<!doctype html>
 </nav>
 </main>
 
-<div class="theme">
-  <button type="button" class="btn" id="themeBtn" aria-haspopup="true" aria-expanded="false">Theme</button>
-  <ul class="theme-list" id="themeList" hidden></ul>
-</div>
-
-
 <dialog id="browser" aria-labelledby="dlgPath">
   <div class="dlg-head"><button type="button" class="btn" id="up">Up</button><b id="dlgPath"></b></div>
   <ul class="dirs" id="dirs"></ul>
+  <form class="mk hidden" id="mk"><input type="text" id="mkName" aria-label="Name of the new folder" placeholder="Name of the new folder" autocomplete="off"><button class="btn">Create</button></form>
+  <p class="error dlg-error hidden" id="dlgError" role="alert"></p>
   <div class="dlg-foot">
     <button type="button" class="btn" id="newFolder">New folder</button>
     <span class="spacer"></span>
@@ -782,7 +831,7 @@ const TOKEN = (() => { const key = "subsnip-token-" + location.port, given = "__
   if (given) { localStorage.setItem(key, given); history.replaceState(null, "", "/"); return given; }
   return localStorage.getItem(key) || ""; })();
 // theme: saved in this browser; empty = follow the system
-const applyTheme = t => { t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; rain(t === "matrix"); };
+const applyTheme = t => { document.documentElement.toggleAttribute("data-art", !["", "light", "dark", "amoled"].includes(t)); t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; rain(t === "matrix"); };
 // Matrix theme: falling code on a canvas behind the page
 let rainTimer = null;
 function rain(on) {
@@ -821,17 +870,24 @@ const THEMES = [["", "System"], ["light", "Light"], ["dark", "Dark"], ["amoled",
   ["aero", "Frutiger Aero"], ["darkaero", "Dark Aero"], ["eco", "Frutiger Eco"], ["metro", "Frutiger Metro"],
   ["xp", "XP Luna"], ["classic98", "Classic 98"], ["y2k", "Y2K Chrome"], ["synthwave", "Synthwave"], ["clickwheel", "Click Wheel"], ["aqua", "Aqua Gel"],
   ["terminal", "Terminal"], ["matrix", "Matrix"], ["void", "Void"], ["dot", "Dot Matrix"]];
+const NATELI = [["n-tsa", "Tsa"], ["n-dusk", "Nateli Dusk"], ["n-mono", "Nateli Mono"], ["n-ayu", "Ayu"], ["n-catppuccin", "Catppuccin Mocha"],
+  ["n-rosepine", "Rose Pine"], ["n-dracula", "Dracula"], ["n-onedark", "One Dark"], ["n-synthwave", "Nateli Synthwave"], ["n-nightowl", "Night Owl"],
+  ["n-everforest", "Everforest"], ["n-osaka-jade", "Osaka Jade"], ["n-miasma", "Miasma"], ["n-tsa-sky", "Tsa Sky"], ["n-flexoki", "Flexoki Light"]];
+if (![...THEMES, ...NATELI].some(x => x[0] === (localStorage.getItem("subsnip-theme") || ""))) { localStorage.removeItem("subsnip-theme"); applyTheme(""); }  // a theme that is gone
 const savedTheme = () => localStorage.getItem("subsnip-theme") || "";
-const themeName = t => (THEMES.find(x => x[0] === t) || THEMES[0])[1];
-$("themeBtn").textContent = `Theme: ${themeName(savedTheme())}`;
-$("themeList").innerHTML = THEMES.map(([v, n]) => `<li><button type="button" data-t="${v}">${n}</button></li>`).join("");
+const themeName = t => ([...THEMES, ...NATELI].find(x => x[0] === t) || THEMES[0])[1];
+const markTheme = () => { $("themeBtn").textContent = `Theme: ${themeName(savedTheme())}`;
+  $("themeList").querySelectorAll("button").forEach(b => b.setAttribute("aria-current", b.dataset.t === savedTheme())); };
+const themeItems = list => list.map(([v, n]) => `<li><button type="button" data-t="${v}">${n}</button></li>`).join("");
+$("themeList").innerHTML = themeItems(THEMES) + '<li class="group">Nateli Themes</li>' + themeItems(NATELI);
+markTheme();
 const closeThemes = () => { $("themeList").hidden = true; $("themeBtn").setAttribute("aria-expanded", "false"); applyTheme(savedTheme()); };
 $("themeBtn").onclick = () => { const open = $("themeList").hidden; if (!open) return closeThemes();
   $("themeList").hidden = false; $("themeBtn").setAttribute("aria-expanded", "true");
   ($("themeList").querySelector(`[data-t="${savedTheme()}"]`) || $("themeList").querySelector("button")).focus(); };
 $("themeList").querySelectorAll("button").forEach(b => {
   b.onmouseenter = b.onfocus = () => applyTheme(b.dataset.t);
-  b.onclick = () => { localStorage.setItem("subsnip-theme", b.dataset.t); $("themeBtn").textContent = `Theme: ${themeName(b.dataset.t)}`;
+  b.onclick = () => { localStorage.setItem("subsnip-theme", b.dataset.t); markTheme();
     closeThemes(); $("themeBtn").focus(); };
 });
 $("themeList").onmouseleave = () => { if (!$("themeList").contains(document.activeElement)) applyTheme(savedTheme()); };
@@ -852,17 +908,22 @@ showFolder();
 
 // what to download
 const drop = $("drop");
+const say = (id, msg) => { $(id).textContent = msg || ""; $(id).classList.toggle("hidden", !msg); };
+const showCsv = name => { drop.classList.toggle("ready", !!name); $("chooseFile").textContent = name ? "Change file…" : "Choose file…";
+  $("dropText").innerHTML = name ? `<strong>${esc(name)}</strong><span>Ready to read</span>` : "<strong>Drop a playlist CSV here</strong><span>From Exportify, any size</span>"; };
+showCsv();
 const takeFile = f => f && f.text().then(text => {
   csv = { name: f.name, text }; $("link").value = "";
-  drop.classList.add("ready"); $("dropText").innerHTML = `<strong>${esc(f.name)}</strong> is ready`;
+  showCsv(f.name);
 });
 $("chooseFile").onclick = () => $("file").click();
-$("file").onchange = e => takeFile(e.target.files[0]);
-["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
-["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", e => takeFile(e.dataTransfer.files[0]));
-$("link").oninput = () => { if ($("link").value.trim() && csv) { csv = null; drop.classList.remove("ready");
-  $("dropText").innerHTML = "<strong>Drop your Exportify CSV here</strong> for a whole playlist"; } };
+$("file").onchange = e => { takeFile(e.target.files[0]); e.target.value = ""; };
+// a file dropped anywhere on the page counts, and never makes the browser leave it
+const dropHere = e => !$("start").classList.contains("hidden") && !$("browser").open && [...e.dataTransfer.types].includes("Files");
+document.addEventListener("dragover", e => { e.preventDefault(); drop.classList.toggle("over", dropHere(e)); });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) drop.classList.remove("over"); });
+document.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); if (dropHere(e)) takeFile(e.dataTransfer.files[0]); });
+$("link").oninput = () => { if ($("link").value.trim() && csv) { csv = null; showCsv(); } };
 
 // folder browser
 let here = folder;
@@ -873,15 +934,16 @@ const browse = path => api(`/api/dirs?path=${encodeURIComponent(path)}`).then(d 
     : '<li class="empty">No folders inside. Use this one, or make a new folder.</li>';
   $("dirs").querySelectorAll("button").forEach(b => b.onclick = () => browse(`${here}/${b.dataset.n}`));
 });
-$("chooseFolder").onclick = () => { browse(folder); $("browser").showModal(); };
+$("chooseFolder").onclick = () => { $("mk").classList.add("hidden"); say("dlgError"); browse(folder); $("browser").showModal(); };
 $("up").onclick = () => $("up").dataset.to && browse($("up").dataset.to);
 $("cancel").onclick = () => $("browser").close();
 $("use").onclick = () => { folder = here; localStorage.setItem("subsnip-folder", folder); showFolder(); $("browser").close(); };
-$("newFolder").onclick = () => { const name = prompt("Name of the new folder"); if (name)
-  api("/api/mkdir", { path: here, name }).then(d => d.error ? alert(d.error) : browse(d.path)); };
+$("newFolder").onclick = () => { $("mk").classList.toggle("hidden"); $("mkName").value = ""; $("mkName").focus(); };
+$("mk").onsubmit = e => { e.preventDefault(); const name = $("mkName").value.trim(); if (!name) return;
+  api("/api/mkdir", { path: here, name }).then(d => { say("dlgError", d.error); if (!d.error) { $("mk").classList.add("hidden"); browse(d.path); } }); };
 
 // download
-const error = msg => { $("error").textContent = msg; $("error").classList.toggle("hidden", !msg); };
+const error = msg => say("error", msg);
 // finish sounds: snip-snip (made on the spot), then the microwave "done" sound
 const done = new Audio("/done.mp3"); done.volume = .6; done.preload = "auto";
 let audio = null;
@@ -890,12 +952,28 @@ const snip = t => { const n = audio.createBufferSource(), b = audio.createBuffer
   n.buffer = b; g.gain.value = .5; n.connect(g).connect(audio.destination); n.start(t); };
 const finishSound = () => { if (!audio) return; audio.resume(); const t = audio.currentTime;
   snip(t + .75); snip(t + .9); setTimeout(() => done.play().catch(() => {}), 1500); };
-let preview = null, previewName = "", source = null;
+let preview = null, previewName = "", source = null, lengths = [];
 const songBoxes = () => [...$("songs").querySelectorAll("input")];
-const countPicked = () => { const n = songBoxes().filter(b => b.checked).length, all = songBoxes().length;
-  $("pickCount").textContent = `${n} of ${all} songs selected`;
+const shownBoxes = () => songBoxes().filter(b => !b.closest("li").hidden);
+const howLong = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+const howBig = mb => mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
+const countPicked = () => { const on = songBoxes().filter(b => b.checked), n = on.length, all = songBoxes().length, shown = shownBoxes();
+  const sec = on.reduce((a, b) => a + lengths[+b.value], 0);
+  $("pickCount").textContent = `${n} of ${all} songs` + (n ? `, ${howLong(sec)}, about ${howBig(sec * $("bitrate").value / 8000)}` : "");
   $("dl").textContent = n === 1 ? "Download 1 song" : `Download ${n} songs`; $("dl").disabled = !n;
-  $("all").textContent = n === all ? "Select none" : "Select all"; };
+  $("all").disabled = !shown.length; $("all").textContent = shown.length && shown.every(b => b.checked) ? "Select none" : "Select all"; };
+$("bitrate").addEventListener("change", countPicked);
+const plain = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+$("filter").oninput = () => { const q = plain($("filter").value.trim()); let any = false;
+  $("songs").querySelectorAll("li:not(.none)").forEach(li => { li.hidden = !plain(li.querySelector(".t").textContent).includes(q); any = any || !li.hidden; });
+  $("noMatch").hidden = any; countPicked(); };
+$("filter").onkeydown = e => { if (e.key === "Enter") e.preventDefault(); };  // Enter would start the download
+// one step at a time; the browser's own Back button works too
+const show = step => { for (const id of ["start", "pick", "run"]) $(id).classList.toggle("hidden", id !== step);
+  if (step === "start") { showHistory(); api("/api/status").then(j => $("runningBanner").classList.toggle("hidden", !["running", "stopping"].includes(j.state)), () => {}); }
+  else $("history").classList.add("hidden");
+  scrollTo(0, 0); };
+onpopstate = e => { const step = e.state && e.state.step; if (step === "run") showRun(); else show(step === "pick" && preview ? "pick" : "start"); };
 $("start").onsubmit = e => {
   e.preventDefault(); error("");
   const link = $("link").value.trim();
@@ -905,16 +983,18 @@ $("start").onsubmit = e => {
     $("go").disabled = false; $("go").textContent = "Next: choose songs";
     if (r.error) return error(r.error);
     preview = r.id; previewName = r.name; $("pickName").textContent = r.name;
+    lengths = r.songs.map(x => { const [m, s] = x.length.split(":"); return m * 60 + +s; });
+    $("filter").value = ""; $("filter").classList.toggle("hidden", r.songs.length < 10);
     $("songs").innerHTML = r.songs.map((x, i) => `<li class="${x.have ? "have" : ""}"><label><input type="checkbox" value="${i}" ${x.have ? "" : "checked"}>
       <img src="/cover?uri=${encodeURIComponent(x.uri)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
       <span class="t"><b>${esc(x.title)}</b><span>${esc(x.artists)}</span></span>
-      ${x.have ? '<span class="tag-have">already in folder</span>' : ""}<span class="len">${x.length}</span></label></li>`).join("");
+      ${x.have ? '<span class="tag-have">already in folder</span>' : ""}<span class="len">${x.length}</span></label></li>`).join("") + '<li class="none" id="noMatch" hidden>No song or artist matches that.</li>';
     songBoxes().forEach(b => b.onchange = countPicked); countPicked();
-    $("start").classList.add("hidden"); $("pick").classList.remove("hidden"); $("pickError").classList.add("hidden");
-  }, () => { $("go").disabled = false; $("go").textContent = "Next: choose songs"; error("subsnip stopped running; start it again"); });
+    say("pickError"); history.pushState({ step: "pick" }, ""); show("pick");
+  }, () => { $("go").disabled = false; $("go").textContent = "Next: choose songs"; error("Can't reach subsnip. Run subsnip web again, then retry."); });
 };
-$("all").onclick = () => { const on = songBoxes().some(b => !b.checked); songBoxes().forEach(b => b.checked = on); countPicked(); };
-$("back").onclick = () => { $("pick").classList.add("hidden"); $("start").classList.remove("hidden"); };
+$("all").onclick = () => { const on = shownBoxes().some(b => !b.checked); shownBoxes().forEach(b => b.checked = on); countPicked(); };
+$("back").onclick = () => history.back();
 $("pick").onsubmit = e => {
   e.preventDefault();
   const songs = songBoxes().filter(b => b.checked).map(b => +b.value);
@@ -924,16 +1004,16 @@ $("pick").onsubmit = e => {
   api("/api/start", { id: preview, songs, folder, own_folder: $("ownFolder").checked, lyrics: $("lyrics").checked,
                       bitrate: $("bitrate").value, workers: +$("workers").value }).then(r => {
     $("dl").disabled = false;
-    if (r.error) { $("pickError").textContent = r.error; return $("pickError").classList.remove("hidden"); }
+    say("pickError", r.error); if (r.error) return;
     remember({ name: previewName, link: source.link, csv: source.csv, folder, out: r.out, ownFolder: $("ownFolder").checked, songs: songs.length, at: Date.now() });
-    $("pick").classList.add("hidden"); showRun();
-  });
+    history.replaceState({ step: "run" }, ""); showRun();
+  }, () => { $("dl").disabled = false; say("pickError", "Can't reach subsnip. Run subsnip web again, then retry."); });
 };
 const left = (done, total, elapsed) => { const s = elapsed / done * (total - done);
   return s >= 90 ? `about ${Math.round(s / 60)} min left` : `about ${Math.max(1, Math.round(s))} s left`; };
 let lastState = "", polling = false;
-const showRun = () => { $("start").classList.add("hidden"); $("history").classList.add("hidden"); $("pick").classList.add("hidden");
-  $("run").classList.remove("hidden"); if (!polling) poll(); };
+const showRun = () => { say("runError"); show("run"); if (!polling) poll(); };
+const fillList = (id, html) => { if ($(id).dataset.html !== html) { $(id).innerHTML = html; $(id).dataset.html = html; } };  // untouched while nothing changed, so it can be selected and scrolled
 const poll = () => { polling = true; api("/api/status").then(j => {
   const total = j.total || 0, done = j.done || 0, over = ["done", "error", "stopped"].includes(j.state), queue = j.queue || [];
   if (j.state === "running" && lastState !== "running") { delete $("snip").dataset.played; $("snip").className = "snip hidden"; }
@@ -942,13 +1022,14 @@ const poll = () => { polling = true; api("/api/status").then(j => {
   $("stop").classList.toggle("hidden", over);
   $("stop").disabled = j.state === "stopping"; $("stop").textContent = j.state === "stopping" ? "Stopping…" : "Stop";
   $("eta").textContent = over || !total ? "" : done ? left(done, total, j.elapsed) : "estimating time left";
-  $("fill").style.width = total ? `${done / total * 100}%` : "0";
-  $("message").textContent = j.message || "";
+  $("fill").style.width = total ? `calc((100% - 40px) * ${done / total})` : "0";
+  $("bar").classList.toggle("full", !!total && done === total); $("bar").setAttribute("aria-valuemax", total); $("bar").setAttribute("aria-valuenow", done);
+  if ($("message").textContent !== (j.message || "")) $("message").textContent = j.message || "";
   $("queue").textContent = queue.length ? `Up next: ${queue.join(", ")}` : ""; $("queue").classList.toggle("hidden", !queue.length);
-  $("now").innerHTML = (j.active || []).map(([n, s]) => `<li><span class="dot"></span><span class="name">${esc(n)}</span><span class="step">${esc(s)}</span></li>`).join("");
+  fillList("now", (j.active || []).map(([n, s]) => `<li><span class="name">${esc(n)}</span><span class="step">${esc(s)}</span></li>`).join(""));
   $("nowBox").classList.toggle("hidden", over || !(j.active || []).length);
-  $("finished").innerHTML = (j.finished || []).map(l => `<li class="${l.startsWith("✓") ? "ok" : "bad"}">${esc(l)}</li>`).join("");
-  $("after").classList.toggle("hidden", !over);
+  $("finishedBox").classList.toggle("hidden", !(j.finished || []).length);
+  fillList("finished", (j.finished || []).map(l => `<li class="${l.startsWith("✓") ? "ok" : "bad"}">${esc(l)}</li>`).join(""));
   $("retry").classList.toggle("hidden", !(over && j.retry)); retryJob = j.retry;
   if (j.retry) $("retry").textContent = `Try again (${j.retry.songs.length})`;
   $("again").textContent = over && !queue.length ? "Download more" : "Add another download";
@@ -959,18 +1040,16 @@ const poll = () => { polling = true; api("/api/status").then(j => {
       new Notification("subsnip: " + (j.name || "download") + " finished", { body: j.message || "" });
   }
   lastState = j.state;
-  $("open").classList.toggle("hidden", j.state === "error" || (j.state === "stopped" && !done));
+  $("open").classList.toggle("hidden", !over || j.state === "error" || (j.state === "stopped" && !done));
   if (!over || queue.length) setTimeout(poll, 700); else polling = false;
-}, () => { polling = false; }); };
+}, () => { polling = false; $("eta").textContent = ""; $("message").textContent = "Lost contact with subsnip. If its window was closed, run subsnip web again.";
+  if (!$("locked")) { polling = true; setTimeout(poll, 3000); } }); };
 let retryJob = null;
 $("retry").onclick = () => retryJob && api("/api/start", { id: retryJob.id, songs: retryJob.songs, folder: retryJob.folder, own_folder: retryJob.own_folder,
-  lyrics: $("lyrics").checked, bitrate: $("bitrate").value, workers: +$("workers").value }).then(r => { if (!r.error) showRun(); else alert(r.error); });
-$("open").onclick = () => api("/api/open", {});
+  lyrics: $("lyrics").checked, bitrate: $("bitrate").value, workers: +$("workers").value }).then(r => { if (!r.error) showRun(); else say("runError", r.error); });
+$("open").onclick = () => api("/api/open", {}).then(r => say("runError", r.error));
 $("stop").onclick = () => { $("stop").disabled = true; $("stop").textContent = "Stopping…"; api("/api/stop", {}); };
-$("again").onclick = () => { $("run").classList.add("hidden"); $("start").classList.remove("hidden"); showHistory();
-  csv = null; $("link").value = ""; drop.classList.remove("ready");
-  $("dropText").innerHTML = "<strong>Drop your Exportify CSV here</strong> for a whole playlist";
-  api("/api/status").then(j => $("runningBanner").classList.toggle("hidden", !["running", "stopping"].includes(j.state))); };
+$("again").onclick = () => { csv = null; $("link").value = ""; showCsv(); error(""); show("start"); };
 $("viewRun").onclick = showRun;
 
 // recent downloads (kept in this browser)
@@ -980,17 +1059,17 @@ const remember = e => { const h = pastDownloads().filter(x => x.name !== e.name 
   try { localStorage.setItem(HISTORY, JSON.stringify(h.slice(0, 15))); } catch { localStorage.setItem(HISTORY, JSON.stringify(h.slice(0, 5))); } };
 const showHistory = () => {
   const h = pastDownloads(); $("history").classList.toggle("hidden", !h.length);
-  $("historyList").innerHTML = h.map((x, i) => `<li><span class="t"><b>${esc(x.name)}</b>
-    <span>${x.songs} songs, ${new Date(x.at).toLocaleDateString()}</span></span>
-    <button type="button" class="btn" data-again="${i}">Download again</button>
-    <button type="button" class="btn" data-open="${i}">Open folder</button></li>`).join("");
+  $("historyList").innerHTML = h.map((x, i) => `<li><div class="t"><b>${esc(x.name)}</b>
+    <span>${x.songs === 1 ? "1 song" : x.songs + " songs"}, ${new Date(x.at).toLocaleDateString()}</span></div>
+    <div class="do"><button type="button" class="linkish" data-again="${i}">Download again</button>
+    <button type="button" class="linkish" data-open="${i}">Open folder</button></div></li>`).join("");
   $("historyList").querySelectorAll("[data-again]").forEach(b => b.onclick = () => { const x = pastDownloads()[+b.dataset.again];
     folder = x.folder; showFolder(); $("ownFolder").checked = x.ownFolder;
-    if (x.link) { csv = null; $("link").value = x.link; } else { csv = x.csv; $("link").value = "";
-      drop.classList.add("ready"); $("dropText").innerHTML = `<strong>${esc(x.csv.name)}</strong> is ready`; }
+    if (x.link) { csv = null; $("link").value = x.link; } else { csv = x.csv; $("link").value = ""; }
+    showCsv(csv && csv.name);
     $("start").requestSubmit(); });
   $("historyList").querySelectorAll("[data-open]").forEach(b => b.onclick = () => { const x = pastDownloads()[+b.dataset.open];
-    api("/api/open", { path: x.out || x.folder }).then(r => r.error && alert(r.error)); });
+    api("/api/open", { path: x.out || x.folder }).then(r => error(r.error)); });
 };
 showHistory();
 poll_if_running();

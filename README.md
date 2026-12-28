@@ -208,7 +208,7 @@ subsnip opens in your browser. It runs only on your own computer (at `http://127
 2. **Choose the songs.** Every song is listed with its album art. Untick the ones you don't want; songs already in the folder are greyed out. Pick the quality (128 to 320 kbps), how many songs download at once, and whether to get lyrics.
 3. **Watch it download.** Songs in progress with their step, a progress bar with the time left, and the finished list. You can stop at any time (finished songs are kept), queue more downloads, and retry the songs that weren't found.
 
-It remembers your folder, settings and recent downloads, and shows a desktop notification when a download finishes in the background. Pick from 19 themes in the corner, from Light, Dark and AMOLED to Frutiger Aero, XP Luna, Aqua Gel, Classic 98, Synthwave and Matrix.
+It remembers your folder, settings and recent downloads, and shows a desktop notification when a download finishes in the background. Pick from 34 themes in the corner, from plain Light, Dark and AMOLED to illustrated ones like Frutiger Aero, XP Luna, Aqua Gel, Classic 98, Synthwave and Matrix, plus 15 Nateli Themes with eclipse and space backgrounds (NASA photos redrawn in each theme's colors; NASA does not endorse subsnip).
 
 ## How matching works
 
