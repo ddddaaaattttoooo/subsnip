@@ -419,7 +419,7 @@ examples:
 Run "subsnip download -h" for download options.
 Songs it can't match exactly go to FOLDER/failed.txt. Never a fake or a fan upload.
 
-made by ddddaaaattttoooo
+made by Dato Datukishvili (ddddaaaattttoooo)
 """
 
 

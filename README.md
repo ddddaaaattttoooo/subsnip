@@ -13,6 +13,8 @@ Turns your Spotify playlist into real MP3s you can put on anything.
   <a href="https://discord.gg/gr4uwUyYTG"><img alt="Join the Discord" src="https://img.shields.io/badge/Join-on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" /></a>
 </p>
 
+> **New:** subsnip has a new logo and a simpler page. The tool works the same as before.
+
 <p align="center">
   <img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/subsnip-ad.gif" width="720" alt="subsnip in the terminal and in the browser">
 </p>
@@ -28,7 +30,7 @@ Downloading 3 at a time. The first song can take a minute.
   [████████████░░░░░░░░░░░░] 2/4 · about 40 s left
 ```
 
-It only downloads the official recording. If it can't be sure it found the right one, it skips the song and tells you, so you don't end up with some sped up fan upload.
+It only downloads the official recording. If it isn't sure it found the right one, it skips the song and tells you, so you never end up with a sped-up fan upload.
 
 You get 320 kbps MP3s with the cover, album, year, track number and synced lyrics, plus a playlist file in your order. Run it again later and it only downloads what's new.
 
@@ -36,11 +38,11 @@ You get 320 kbps MP3s with the cover, album, year, track number and synced lyric
 
 1. Install FFmpeg and Node.js ([how](#installation)), then run `pip install subsnip`.
 2. Go to [exportify.net](https://exportify.net) and click **Export** next to your playlist. For an album, a song or a playlist under 100 songs you can skip this and just copy the Spotify link.
-3. Run `subsnip`, or `subsnip web` if you'd rather click around in your browser.
+3. Run `subsnip`, or `subsnip web` if you prefer your browser.
 
 It asks for the playlist and where to put the music. You can drag both into the terminal, and the folder can be your MP3 player itself. When it's done, it opens the folder.
 
-If you like one-liners:
+Or do it in one line:
 
 ```sh
 subsnip download ~/Downloads/my_playlist.csv D:\Music\car
@@ -148,7 +150,7 @@ subsnip web
 
 It runs on your own computer at `http://127.0.0.1:47321`, and only the browser it opened can use it. Keep the terminal open while it downloads. Ctrl+C quits.
 
-Drop your CSV or paste a link, untick the songs you don't want, pick the quality and go. You can stop whenever (finished songs stay), queue more, and retry the ones it didn't find.
+Drop your CSV or paste a link, untick the songs you don't want, pick the quality and start. You can stop at any time (finished songs stay), queue more, and retry the ones it didn't find.
 
 There are 34 themes in the corner, from plain Dark to Frutiger Aero, XP Luna and Classic 98. 15 of them are Nateli Themes, with eclipse and space backgrounds from [Nateli Linux](https://github.com/ddddaaaattttoooo/nateli). Most of those are NASA photos redrawn in each theme's colors. NASA does not endorse subsnip.
 
@@ -213,7 +215,7 @@ python3 test_subsnip.py
 
 ## Credits
 
-Made by [ddddaaaattttoooo](https://gitlab.com/ddddaaaattttoooo).
+Made by Dato Datukishvili ([ddddaaaattttoooo](https://gitlab.com/ddddaaaattttoooo)).
 
 Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp), [mutagen](https://github.com/quodlibet/mutagen), [FFmpeg](https://ffmpeg.org), [LRCLIB](https://lrclib.net) and [Exportify](https://exportify.net). Inspired by [spotDL](https://github.com/spotDL/spotify-downloader).
 
