@@ -13,11 +13,11 @@ Turns your Spotify playlist into real MP3s you can put on anything.
   <a href="https://discord.gg/gr4uwUyYTG"><img alt="Join the Discord" src="https://img.shields.io/badge/Join-on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" /></a>
 </p>
 
-> **New:** subsnip has a new logo and a simpler page. The tool works the same as before.
-
 <p align="center">
-  <img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/subsnip-ad.gif" width="720" alt="subsnip in the terminal and in the browser">
+  <img src="https://gitlab.com/ddddaaaattttoooo/subsnip/-/raw/main/assets/subsnip-ad.gif" width="720" alt="Scissors cut a playlist into songs, which then play on an MP3 player, a phone, a boombox and a laptop">
 </p>
+
+I like old MP3 players. They still work fine, but you can't put a Spotify playlist on them. So I made subsnip: you give it your playlist, and you get normal MP3 files that play on anything. A Walkman, an iPod, your car, a USB stick, whatever you have.
 
 ```
 $ subsnip download ~/Downloads/my_playlist.csv
@@ -30,9 +30,10 @@ Downloading 3 at a time. The first song can take a minute.
   [████████████░░░░░░░░░░░░] 2/4 · about 40 s left
 ```
 
-It only downloads the official recording. If it isn't sure it found the right one, it skips the song and tells you, so you never end up with a sped-up fan upload.
-
-You get 320 kbps MP3s with the cover, album, year, track number and synced lyrics, plus a playlist file in your order. Run it again later and it only downloads what's new.
+- **Only the official song.** If it isn't sure it found the right one, it skips it and tells you. No sped-up fan uploads.
+- **320 kbps**, with the cover, album, year, track number and synced lyrics.
+- **Your order.** You also get a playlist file, and the songs are numbered for old players.
+- **Only what's new.** Added songs to your playlist? Run it again and it gets just those.
 
 ## Quick start
 
@@ -40,9 +41,9 @@ You get 320 kbps MP3s with the cover, album, year, track number and synced lyric
 2. Go to [exportify.net](https://exportify.net) and click **Export** next to your playlist. For an album, a song or a playlist under 100 songs you can skip this and just copy the Spotify link.
 3. Run `subsnip`, or `subsnip web` if you prefer your browser.
 
-It asks for the playlist and where to put the music. You can drag both into the terminal, and the folder can be your MP3 player itself. When it's done, it opens the folder.
+It asks for your playlist and where to put the music. You can drag both into the terminal, and you can pick your MP3 player as the folder. When it's done, it opens the folder for you.
 
-Or do it in one line:
+If you like typing, it's one line:
 
 ```sh
 subsnip download ~/Downloads/my_playlist.csv D:\Music\car
@@ -51,7 +52,7 @@ subsnip download https://open.spotify.com/album/...
 
 ## Installation
 
-You need Python 3.10 or newer ([python.org](https://www.python.org/downloads/), and on Windows tick "Add to PATH"), FFmpeg and Node.js. pip gets the rest.
+You need three things: Python 3.10 or newer ([python.org](https://www.python.org/downloads/), and on Windows tick "Add to PATH"), FFmpeg and Node.js. pip gets the rest.
 
 ### 1. FFmpeg and Node.js
 
@@ -66,7 +67,7 @@ You need Python 3.10 or newer ([python.org](https://www.python.org/downloads/), 
 | Alpine | `sudo apk add ffmpeg nodejs` |
 | Gentoo | `sudo emerge media-video/ffmpeg net-libs/nodejs` |
 
-Something else? Look for `ffmpeg` and `nodejs` in your package manager.
+Not on the list? Look for `ffmpeg` and `nodejs` in your package manager.
 
 ### 2. subsnip
 
@@ -156,13 +157,13 @@ There are 34 themes in the corner, from plain Dark to Frutiger Aero, XP Luna and
 
 ## How matching works
 
-subsnip tries these in order and stops at the first exact match:
+This is the part I care about most. subsnip tries these in order and stops at the first exact match:
 
 1. **ISRC** on YouTube Music: the code that identifies one exact recording.
 2. **Artist and title** on YouTube Music. Artists written in other alphabets (Cyrillic and more) work too.
 3. **The artist's own SoundCloud upload.**
 
-Every match must be an official release by the right artist, within 3 seconds of the playlist's length. Songs with no exact match go to `failed.txt`.
+It has to be an official release by the right artist, and at most 3 seconds longer or shorter than in your playlist. If nothing fits, the song goes to `failed.txt`.
 
 Everything is saved as **320 kbps MP3**, about 140 MB per hour of music. Lyrics come from [LRCLIB](https://lrclib.net).
 
@@ -173,7 +174,7 @@ Everything is saved as **320 kbps MP3**, about 140 MB per hour of music. Lyrics 
 <details>
 <summary><b>A song is in <code>failed.txt</code></b></summary>
 
-It didn't find an official upload with the same length, and it won't guess. Add your own copy and list it in `skip.txt`.
+There's no official upload with the same length, and it won't guess. Got your own copy? Put it in the folder and list it in `skip.txt`.
 
 </details>
 
@@ -207,7 +208,7 @@ A public playlist page only shows the first 100 songs, and reading playlists dir
 
 ## Bugs and ideas
 
-Open an [issue](https://gitlab.com/ddddaaaattttoooo/subsnip/-/issues) or a merge request. If you change code, run the tests first:
+Something broke, or you have an idea? Open an [issue](https://gitlab.com/ddddaaaattttoooo/subsnip/-/issues) or a merge request. If you change code, run the tests first:
 
 ```sh
 python3 test_subsnip.py
