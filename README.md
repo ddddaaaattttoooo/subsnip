@@ -54,7 +54,7 @@ subsnip download https://soundcloud.com/lil_peep/feelz
 
 ## Installation
 
-You need three things: Python 3.10 or newer ([python.org](https://www.python.org/downloads/), and on Windows tick "Add to PATH"), FFmpeg and Node.js. pip gets the rest.
+You need three things: Python 3.11 or newer ([python.org](https://www.python.org/downloads/), and on Windows tick "Add to PATH"), FFmpeg and Node.js. pip gets the rest.
 
 ### 1. FFmpeg and Node.js
 
