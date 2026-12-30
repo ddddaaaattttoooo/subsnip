@@ -3,7 +3,7 @@
 
 Used by `subsnip retag` and `subsnip check`.
 """
-import csv, json, os, re, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import csv, json, os, re, shutil, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 import certifi
 from mutagen.id3 import ID3, SYLT, TCON, TPUB, TSRC, TXXX, USLT
 
@@ -44,18 +44,37 @@ def length(path):
 
 def trusted(url, *hosts):
     """https and on one of these sites. Playlist files come from anywhere: their links must not reach other addresses or files."""
+    if not re.fullmatch(r"https://[!-\[\]-~]+", url or ""):  # no line breaks, spaces or backslashes: parsers disagree about them
+        return False
     u = urllib.parse.urlsplit(url)
-    return u.scheme == "https" and any(u.hostname == h or (u.hostname or "").endswith("." + h) for h in hosts)
+    return any(u.hostname == h or (u.hostname or "").endswith("." + h) for h in hosts)
+
+
+COVER_HOSTS = "ytimg.com", "yt3.ggpht.com", "yt3.googleusercontent.com", "lh3.googleusercontent.com", "sndcdn.com"
+
+
+def open_on(url, *hosts):
+    """Open url, following redirects only while they stay on these sites."""
+    class SameSites(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not trusted(newurl, *hosts):
+                raise urllib.error.URLError(f"redirected to another site: {newurl}")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+    if not trusted(url, *hosts):
+        raise urllib.error.URLError(f"not an allowed site: {url}")
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl), SameSites)
+    return opener.open(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20)
 
 
 def linked_cover(url, tmpdir):
     """Cover of a YouTube Music or SoundCloud song as a square JPG (YouTube's have bars left and right); None if it has none."""
-    if not url or not trusted(url, "ytimg.com", "googleusercontent.com", "ggpht.com", "sndcdn.com"):
+    if not trusted(url, *COVER_HOSTS):
         return None
     if not os.path.exists(_covers.get(url, "")):
         fd, part = tempfile.mkstemp(suffix=".jpg", dir=tmpdir)
         os.close(fd)
-        urllib.request.urlretrieve(url, part + ".in")
+        with open_on(url, *COVER_HOSTS) as r, open(part + ".in", "wb") as f:
+            shutil.copyfileobj(r, f)
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", part + ".in", "-frames:v", "1", "-q:v", "2", "-vf",
                         "crop='min(iw,ih)':'min(iw,ih)',scale='min(iw,1000)':-1", part], check=True, timeout=60)
         _covers[url] = part

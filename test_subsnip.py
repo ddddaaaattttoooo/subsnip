@@ -210,20 +210,25 @@ class Resp:
     def __enter__(s): return s
     def __exit__(s, *a): pass
     def geturl(s): return s.u
-real_opener, seen, opened = exact.urllib.request.build_opener, [], []
+real_opener, seen, opened = exact.retag.open_on, [], []
 exact.link_info = lambda url, flat: seen.append(url) or (_ for _ in ()).throw(ValueError("stop"))
-class Opener:
-    def open(s, req, timeout): opened.append(req.full_url); return Resp("https://soundcloud.com/lil_peep/feelz?si=1")
-exact.urllib.request.build_opener = lambda h: Opener()
+exact.retag.open_on = lambda url, *hosts: opened.append(url) or Resp("https://soundcloud.com/lil_peep/feelz?si=1")
 for link in ("on.soundcloud.com/abc123", "https://soundcloud.com/a/b//on.evil.com/x"):
     try: exact.soundcloud_rows(link)
     except ValueError: pass
-exact.urllib.request.build_opener, exact.link_info = real_opener, real_info
+exact.retag.open_on, exact.link_info = real_opener, real_info
 assert opened == ["https://on.soundcloud.com/abc123"], opened
 assert seen == ["https://soundcloud.com/lil_peep/feelz?si=1", "https://soundcloud.com/a/b//on.evil.com/x"], seen
-hop = lambda to: exact.OnlySoundCloud().redirect_request(exact.urllib.request.Request("https://on.soundcloud.com/a"), None, 302, "", {}, to)
-assert hop("https://soundcloud.com/a/b").full_url == "https://soundcloud.com/a/b"
-for to in ("http://127.0.0.1/", "https://evil.com/soundcloud.com/a/b"):
-    try: hop(to); raise SystemExit("followed " + to)
-    except ValueError: pass
+for bad in ("https://i1.sndcdn.com/a\r\nX: y", "https://evil.com\\@i1.sndcdn.com/", "https://i1.sndcdn.com/a b", None):
+    assert not T(bad, "sndcdn.com"), bad
+# open_on: the first address and every redirect must be on the allowed sites
+handlers, real_build = [], exact.urllib.request.build_opener
+exact.urllib.request.build_opener = lambda *h: handlers.append(h[-1]) or type("O", (), {"open": lambda s, r, timeout: None})()
+exact.retag.open_on("https://i1.sndcdn.com/a", "sndcdn.com")
+exact.urllib.request.build_opener = real_build
+hop = lambda to: handlers[0]().redirect_request(exact.urllib.request.Request("https://i1.sndcdn.com/a"), None, 302, "", {}, to)
+assert hop("https://i2.sndcdn.com/b").full_url == "https://i2.sndcdn.com/b"
+for f in (lambda: hop("http://127.0.0.1/"), lambda: hop("https://evil.com/a"), lambda: exact.retag.open_on("https://evil.com/a", "sndcdn.com")):
+    try: f(); raise SystemExit("opened another site")
+    except OSError: pass
 print("ok other links")

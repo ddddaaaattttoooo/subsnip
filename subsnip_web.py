@@ -235,7 +235,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             songs = []
             for r in rows:
                 title, artists = subsnip.retag.row_info(r)
-                if r.get("Cover"):
+                if subsnip.retag.trusted(r.get("Cover"), *subsnip.retag.COVER_HOSTS):  # goes into a header: never anything else from the file
                     COVERS[r["Track URI"]] = r["Cover"].replace("-original.", "-t200x200.")
                 sec = int(r["Duration (ms)"]) // 1000
                 have = os.path.exists(subsnip.dest_path(out, r)) or f"{artists[0]} - {title}" in skip

@@ -20,7 +20,7 @@ if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the sys
 import yt_dlp
 import subsnip_retag as retag
 
-__version__ = "1.6.0"
+__version__ = "1.6.1"
 BITRATE = "320"  # kbps, max MP3 bitrate, ~140 MB per hour of music
 MAX_DIFF = 3  # seconds allowed between Spotify and YouTube Music length
 CANDIDATES = 5
@@ -400,13 +400,6 @@ def ytmusic_rows(link):
     return (f"{rows[0]['Artist Name(s)']} - {rows[0]['Track Name']}" if video and rows else name), rows
 
 
-class OnlySoundCloud(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not retag.trusted(newurl, "soundcloud.com"):
-            raise ValueError("that short link doesn't lead to a SoundCloud song or set")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
 def soundcloud_rows(link):
     """SoundCloud track or set link -> (name, rows)."""
     url = re.search(r"(?:https?://)?(?:[\w-]+\.)?soundcloud\.com/\S+", link).group(0)
@@ -415,7 +408,7 @@ def soundcloud_rows(link):
         raise ValueError("that's not a SoundCloud link")
     if urllib.parse.urlsplit(url).hostname == "on.soundcloud.com":  # short share link: see where it leads
         try:
-            with urllib.request.build_opener(OnlySoundCloud).open(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
+            with retag.open_on(url, "soundcloud.com") as r:
                 url = r.geturl()
         except OSError as err:
             raise ValueError("couldn't open that short link; paste the song's full SoundCloud link instead") from err
