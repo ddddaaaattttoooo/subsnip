@@ -37,6 +37,35 @@ def row_info(row):
     return row["Track Name"].strip(), artists
 
 
+def length(path):
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                                capture_output=True, text=True, check=True).stdout)
+
+
+def trusted(url, *hosts):
+    """https and on one of these sites. Playlist files come from anywhere: their links must not reach other addresses or files."""
+    u = urllib.parse.urlsplit(url)
+    return u.scheme == "https" and any(u.hostname == h or (u.hostname or "").endswith("." + h) for h in hosts)
+
+
+def linked_cover(url, tmpdir):
+    """Cover of a YouTube Music or SoundCloud song as a square JPG (YouTube's have bars left and right); None if it has none."""
+    if not url or not trusted(url, "ytimg.com", "googleusercontent.com", "ggpht.com", "sndcdn.com"):
+        return None
+    if not os.path.exists(_covers.get(url, "")):
+        fd, part = tempfile.mkstemp(suffix=".jpg", dir=tmpdir)
+        os.close(fd)
+        urllib.request.urlretrieve(url, part + ".in")
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", part + ".in", "-frames:v", "1", "-q:v", "2", "-vf",
+                        "crop='min(iw,ih)':'min(iw,ih)',scale='min(iw,1000)':-1", part], check=True, timeout=60)
+        _covers[url] = part
+    return _covers[url]
+
+
+def row_cover(row, tmpdir):
+    return cover(row["Track URI"], tmpdir) if row["Track URI"].startswith("spotify:") else linked_cover(row.get("Cover"), tmpdir)
+
+
 def cover(track_uri, tmpdir):
     tid = track_uri.split(":")[-1]
     url = f"https://open.spotify.com/oembed?url=https://open.spotify.com/track/{tid}"
@@ -124,17 +153,17 @@ def tag(row, src, dest, tmpdir, track=None, with_lyrics=True):
     """Write src audio to dest with Spotify tags and album cover (src may equal dest).
     track: "n/total", the song's place in the playlist, so players that ignore .m3u8 still play in order."""
     title, artists = row_info(row)
-    art = cover(row["Track URI"], tmpdir)
+    art = row_cover(row, tmpdir)
     out = dest + ".tmp.mp3"
     try:
         subprocess.run([
-            "ffmpeg", "-loglevel", "error", "-y", "-i", src, "-i", art,
-            "-map", "0:a", "-map", "1", "-c", "copy", "-map_metadata", "-1", "-id3v2_version", "3",
+            "ffmpeg", "-loglevel", "error", "-y", "-i", src, *(["-i", art] if art else []),
+            "-map", "0:a", *(["-map", "1"] if art else []), "-c", "copy", "-map_metadata", "-1", "-id3v2_version", "3",
             "-metadata", f"title={title}", "-metadata", f"artist={', '.join(artists)}",
             "-metadata", f"album_artist={artists[0]}", "-metadata", f"album={row['Album Name'].strip()}",
             "-metadata", f"date={row['Release Date'][:4]}",
             *(["-metadata", f"track={track}"] if track else []),
-            "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)",
+            *(["-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"] if art else []),
             out,
         ], check=True)
     except BaseException:
@@ -153,11 +182,12 @@ def check(row, path, tmpdir):
     probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags", "-of", "json", path],
                                       capture_output=True, text=True, check=True).stdout)
     have = {k.lower(): v for k, v in probe.get("format", {}).get("tags", {}).items()}
-    bad = [f"{k}: {have.get(k)!r} != {v!r}" for k, v in want.items() if have.get(k) != v]
+    bad = [f"{k}: {have.get(k)!r} != {v!r}" for k, v in want.items() if (have.get(k) or "") != v]
     embedded = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-map", "0:v", "-c", "copy", "-f", "image2pipe", "-"],
                               capture_output=True).stdout
-    if embedded != open(cover(row["Track URI"], tmpdir), "rb").read():
-        bad.append("cover differs from Spotify")
+    art = row_cover(row, tmpdir)
+    if art and embedded != open(art, "rb").read():
+        bad.append("cover differs from the original")
     return bad
 
 

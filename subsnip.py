@@ -7,6 +7,7 @@ track metadata) within MAX_DIFF seconds of the Spotify length:
   2. "artist title" search: artist listed, or exact same title (artist written in another script)
   3. the artist's own SoundCloud upload, same length
 No match -> failed.txt. Never fan uploads, never a "close enough" version.
+YouTube Music links go through the same official-release check; SoundCloud links give exactly the linked track.
 
 Re-run safe: songs already downloaded are skipped. Writes <csv name>.m3u8 in playlist order.
 skip.txt in the music folder: songs to never download (see retag.load_skip).
@@ -19,11 +20,11 @@ if os.environ.get("YTDLP_PATH"):  # e.g. the nightly yt-dlp zipapp, when the sys
 import yt_dlp
 import subsnip_retag as retag
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 BITRATE = "320"  # kbps, max MP3 bitrate, ~140 MB per hour of music
 MAX_DIFF = 3  # seconds allowed between Spotify and YouTube Music length
 CANDIDATES = 5
-BASE = {"quiet": True, "no_warnings": True, "noprogress": True, "js_runtimes": {"node": {}},
+BASE = {"allowed_extractors": ["youtube.*", "soundcloud.*"], "quiet": True, "no_warnings": True, "noprogress": True, "js_runtimes": {"node": {}},
         **json.loads(os.environ.get("SUBSNIP_YTDLP_OPTS") or "{}")}  # extra yt-dlp options as JSON
 
 
@@ -33,7 +34,7 @@ class RateLimited(Exception):
 
 def stop_if_rate_limited(e):
     # a rate-limited session makes every lookup fail; stop instead of marking the rest as missing
-    if "rate-limited" in str(e):
+    if "rate-limited" in str(e) or "not a bot" in str(e):
         raise RateLimited()
 
 
@@ -86,6 +87,42 @@ def ytm_urls(search, isrc, artist, title):
                 yield e["url"]
 
 
+def base(title):
+    """Title to compare: without "feat." parts, but "(Live)" or "(Sped Up)" still count as another song."""
+    return norm(re.sub(r"[(\[]?\b(?:feat|ft)\b\.?[^()\[\]]*[)\]]?", "", title, flags=re.I))
+
+
+def find_linked(yt, row, artist, title):
+    """The song behind a YouTube Music or SoundCloud link. SoundCloud: that exact track. YouTube Music: that track if it's
+    an official release; for a music video or fan upload, the official song by the same artist with the same title."""
+    if not retag.trusted(row["Track URI"], "music.youtube.com", "soundcloud.com"):
+        return None
+    info = yt.fetch.extract_info(row["Track URI"], download=False)
+    if SOUNDCLOUD.search(row["Track URI"]) or info.get("track"):
+        return info
+    for url in ytm_urls(yt.search, "", artist, title):
+        try:
+            info = yt.fetch.extract_info(url, download=False)
+        except yt_dlp.utils.DownloadError as err:
+            stop_if_rate_limited(err)
+            continue
+        names = [norm(a) for a in info.get("artists") or []] + [norm(info.get("channel") or "")]
+        if info.get("track") and norm(artist) in names and base(title) and base(info["track"]) == base(title):
+            return info
+    return None
+
+
+def linked_tags(row, info):
+    """row with the real tags of the song that was found (a playlist page only shows title and channel)."""
+    # the artist stays: YouTube's own artist list has the songwriters in it too
+    date = info.get("release_date") or ("" if YTMUSIC.search(row["Track URI"]) else info.get("upload_date")) or ""
+    return {**row, "Track Name": (info.get("track") if YTMUSIC.search(row["Track URI"]) else None) or row["Track Name"],
+            "Album Name": info.get("album") or row["Album Name"] or row["Track Name"],
+            "Release Date": str(info.get("release_year") or date[:4]), "Genres": ",".join(info.get("genres") or []),
+            "Duration (ms)": str(round((info.get("duration") or 0) * 1000) or row["Duration (ms)"]),
+            "Cover": info.get("thumbnail") or row["Cover"]}
+
+
 def find(yt, isrc, artist, title, seconds):
     for url in ytm_urls(yt.search, isrc, artist, title):
         try:
@@ -104,6 +141,7 @@ def find(yt, isrc, artist, title, seconds):
 
 _local = threading.local()
 TMP_DIRS = []  # per-thread audio folders, removed when the download ends
+PAUSE = 0  # seconds each thread waits before a song; download() sets it for big playlists
 CANCEL = threading.Event()  # set to stop a download (web Stop button): queued songs are dropped, running downloads aborted
 
 
@@ -127,7 +165,7 @@ def worker_ytdl():
 
 def song(row, dest, covers, name, track, board):
     """Download one row to dest. Returns (failed.txt line or None, line for the finished list)."""
-    if CANCEL.is_set():
+    if CANCEL.is_set() or (PAUSE and CANCEL.wait(PAUSE)):
         raise yt_dlp.utils.DownloadCancelled("stopped")
     title, artists = retag.row_info(row)
     seconds = int(row["Duration (ms)"]) / 1000
@@ -135,16 +173,30 @@ def song(row, dest, covers, name, track, board):
     board.stage(name, "searching")
     yt = worker_ytdl()
     try:
-        info = find(yt, row.get("ISRC", "").strip(), artists[0], title, seconds)
+        linked = not row["Track URI"].startswith("spotify:")
+        info = find_linked(yt, row, artists[0], title) if linked else find(yt, row.get("ISRC", "").strip(), artists[0], title, seconds)
         if not info:
-            return fail, f"✗ {name}  (no exact match, skipped)"
+            return fail, f"✗ {name}  (no {'official version' if linked else 'exact match'}, skipped)"
+        if linked:
+            row = linked_tags(row, info)
         for f in os.listdir(yt.tmp):
             os.remove(os.path.join(yt.tmp, f))
         board.stage(name, "downloading")
-        yt.fetch.process_ie_result(info, download=True)  # reuse the details find() already read: one YouTube round trip less
+        for wait in (3, 6, 12, 0):  # YouTube refuses a download link now and then: a fresh one usually works
+            try:
+                if wait == 3:
+                    yt.fetch.process_ie_result(info, download=True)  # reuse the details find() already read: one YouTube round trip less
+                else:
+                    yt.fetch.extract_info(info["webpage_url"], download=True)
+                break
+            except yt_dlp.utils.DownloadError as e:
+                if "403" not in str(e) or not wait or CANCEL.wait(wait):
+                    raise
     except yt_dlp.utils.DownloadError as e:
         stop_if_rate_limited(e)
         return fail, f"✗ {name}  (error: {e})"
+    if retag.length(os.path.join(yt.tmp, "a.mp3")) < int(row["Duration (ms)"]) / 1000 * 0.9:
+        return fail, f"✗ {name}  (only a preview is free, skipped)"  # SoundCloud Go+ songs give 30 seconds
     board.stage(name, "tagging")
     retag.tag(row, os.path.join(yt.tmp, "a.mp3"), dest, covers, track, LYRICS)  # Spotify tags + cover + lyrics
     bad = retag.check(row, dest, covers)
@@ -230,6 +282,9 @@ def progress(done, total, elapsed, width=24):
 
 
 SPOTIFY = re.compile(r"(?:open\.spotify\.com/(?:intl-[\w-]+/)?|spotify:)(track|album|playlist)[/:]([A-Za-z0-9]{22})")
+YTMUSIC = re.compile(r"music\.youtube\.com/(?:watch\?(?:[^#\s]*&)?v=([\w-]{11})|playlist\?(?:[^#\s]*&)?list=([\w-]+)|browse/(MPRE[\w-]+))")
+SOUNDCLOUD = re.compile(r"(?:^|//|\s)(?:(?:www\.|m\.)?soundcloud\.com/(?!(?:discover|search|you|charts|stream|upload)[/?#])[\w-]+/(?:sets/)?"
+                        r"(?!(?:sets|tracks|albums|likes|reposts|popular-tracks|followers|following|comments)(?:[/?#\s]|$))[\w-]+|on\.soundcloud\.com/\w+)")
 MAX_LINK_SONGS = 100  # Spotify's embed shows at most 100 songs; bigger playlists need the Exportify CSV
 
 
@@ -287,10 +342,115 @@ def spotify_rows(link):
     return e["name"], rows
 
 
+def is_link(text):
+    return any(p.search(text) for p in (SPOTIFY, YTMUSIC, SOUNDCLOUD))
+
+
+VERSION = re.compile(r"\b(?:remaster(?:ed)?|live|version|remix|edit|mix|acoustic|demo|instrumental|bonus|mono|stereo|sped|slowed|\d{4})\b", re.I)
+
+
+def split_title(title, channel):
+    """(artist, song) from a YouTube title: "Artist - Song [Official Video]" on a video, just "Song" on a release."""
+    title = re.sub(r"\s*[(\[][^)\]]*\b(?:official|lyrics?|visuali[sz]er|audio|music video|video|m/?v|hd|4k)\b[^)\]]*[)\]]", "", title, flags=re.I).strip()
+    channel = re.sub(r" - Topic$", "", channel)
+    left, dash, right = title.partition(" - ")
+    if dash and right.strip() and (norm(left) == norm(channel) or not VERSION.search(right)):
+        return left.strip(), right.strip()
+    return channel, title
+
+
+def link_row(uri, title, artists, album="", seconds=0, art=""):
+    return {"Track URI": uri, "Track Name": title, "Artist Name(s)": ";".join(artists), "Album Name": album,
+            "Release Date": "", "Duration (ms)": str(round((seconds or 0) * 1000)), "Cover": art or ""}
+
+
+def link_info(url, flat):
+    try:
+        with yt_dlp.YoutubeDL({**BASE, "extract_flat": flat, "noplaylist": True, "socket_timeout": 20, "logger": Quiet()}) as y:
+            return y.extract_info(url, download=False)
+    except yt_dlp.utils.DownloadError as e:
+        stop_if_rate_limited(e)
+        raise ValueError("couldn't read that link; is it public? Private playlists and Liked Music don't work") from e
+
+
+class Quiet:
+    """yt-dlp prints its own errors otherwise; ours are shorter."""
+    def debug(self, _): pass
+    info = warning = error = debug
+
+
+def ytmusic_rows(link):
+    """YouTube Music song, album or playlist link -> (name, rows). Only reads the list; each song is checked when it downloads."""
+    video, playlist, album = YTMUSIC.search(link).groups()
+    page = link_info("https://music.youtube.com/" + (f"watch?v={video}" if video else f"playlist?list={playlist}" if playlist else f"browse/{album}"),
+                     "in_playlist")
+    name = page.get("title") or "YouTube Music"
+    is_album = bool(album) or (playlist or "").startswith("OLAK5uy_")
+    if is_album:
+        name = re.sub(r"^(?:Album|Single|EP) - ", "", name)
+    rows = []
+    for e in [page] if video else page.get("entries") or []:
+        if not e.get("title") or not (e.get("channel") or e.get("uploader")):  # private or deleted
+            continue
+        channel = e.get("channel") or e["uploader"]
+        artist, title = (re.sub(r" - Topic$", "", channel), e["track"]) if e.get("track") else \
+            (channel, e["title"]) if is_album else split_title(e["title"], channel)
+        rows.append(link_row(f"https://music.youtube.com/watch?v={e['id']}", title, [artist], name if is_album else "",
+                             e.get("duration"), f"https://i.ytimg.com/vi/{e['id']}/mqdefault.jpg"))
+    return (f"{rows[0]['Artist Name(s)']} - {rows[0]['Track Name']}" if video and rows else name), rows
+
+
+class OnlySoundCloud(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not retag.trusted(newurl, "soundcloud.com"):
+            raise ValueError("that short link doesn't lead to a SoundCloud song or set")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def soundcloud_rows(link):
+    """SoundCloud track or set link -> (name, rows)."""
+    url = re.search(r"(?:https?://)?(?:[\w-]+\.)?soundcloud\.com/\S+", link).group(0)
+    url = "https://" + re.sub(r"^https?://", "", url)
+    if not retag.trusted(url, "soundcloud.com"):
+        raise ValueError("that's not a SoundCloud link")
+    if urllib.parse.urlsplit(url).hostname == "on.soundcloud.com":  # short share link: see where it leads
+        try:
+            with urllib.request.build_opener(OnlySoundCloud).open(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
+                url = r.geturl()
+        except OSError as err:
+            raise ValueError("couldn't open that short link; paste the song's full SoundCloud link instead") from err
+        if not SOUNDCLOUD.search(url):
+            raise ValueError("that short link doesn't lead to a SoundCloud song or set")
+    page = link_info(url, "in_playlist")
+    if page.get("_type") == "playlist" and page.get("extractor_key") != "SoundcloudSet":
+        raise ValueError("that's a SoundCloud profile; paste a song or a playlist link")
+
+    def track(e):
+        try:
+            return link_info(e["url"], False)
+        except ValueError:  # one private or removed song must not stop the list
+            return None
+    if page.get("_type") == "playlist":
+        with ThreadPoolExecutor(6) as pool:
+            tracks = [t for t in pool.map(track, page.get("entries") or []) if t]
+    else:
+        tracks = [page]
+    rows = []
+    for t in tracks:
+        artists = t.get("artists") or [t.get("uploader") or "SoundCloud"]
+        title = t["title"]
+        if norm(title.partition(" - ")[0]) == norm(artists[0]) and title.partition(" - ")[2].strip():
+            title = title.partition(" - ")[2].strip()  # "Artist - Song" posted by the artist
+        rows.append(link_row(t["webpage_url"], title, artists, "", t.get("duration"), t.get("thumbnail")))
+    return page["title"], rows
+
+
 def load_rows(src):
-    """(name, rows) from an Exportify CSV path or a Spotify link."""
-    if SPOTIFY.search(src):
-        return spotify_rows(src)
+    """(name, rows) from an Exportify CSV path or a Spotify, YouTube Music or SoundCloud link."""
+    for pattern, read in ((SPOTIFY, spotify_rows), (YTMUSIC, ytmusic_rows), (SOUNDCLOUD, soundcloud_rows)):
+        if pattern.search(src):
+            name, rows = read(src)
+            return name, [r for r in rows if all(retag.row_info(r))]
     return (os.path.splitext(os.path.basename(src))[0],
             [r for r in csv.DictReader(open(src, encoding="utf-8-sig")) if all(retag.row_info(r))])
 
@@ -313,7 +473,7 @@ def remove_tmp():
 
 def download(rows, out, stem, workers, board_cls=None, bitrate=BITRATE, lyrics=True):
     """Download rows into out. Returns (failed lines, rate limited?)."""
-    global BITRATE, LYRICS
+    global BITRATE, LYRICS, PAUSE
     BITRATE, LYRICS = bitrate, lyrics  # read by worker_ytdl / song; the pool below starts fresh threads, so every download uses these
     os.makedirs(out, exist_ok=True)
     covers = tempfile.mkdtemp(prefix="subsnip-")  # shared Spotify cover cache, separate from per-thread audio dirs
@@ -328,6 +488,7 @@ def download(rows, out, stem, workers, board_cls=None, bitrate=BITRATE, lyrics=T
         if not os.path.exists(dest) and dest not in seen:  # skip done songs and playlist duplicates
             seen.add(dest)
             todo.append((row, dest, f"{artists[0]} - {title}", f"{i}/{len(rows)}"))
+    PAUSE = 3 if len(todo) > 30 else 0  # YouTube blocks big playlists sooner without a break between songs
     board = (board_cls or Board)(len(todo))
     board.say(f"{len(rows) - len(todo)} already downloaded, {len(todo)} to go")
     if todo:
@@ -406,18 +567,20 @@ commands:
   web                     open subsnip in your browser
 
 CSV:     your playlist, exported at https://exportify.net
-LINK:    a Spotify album, EP, single or song link, or a playlist under 100 songs
+LINK:    a song, album or playlist from Spotify (playlists under 100 songs), YouTube Music or SoundCloud
 FOLDER:  where the music goes (default ~/Music/<csv, album or playlist name>)
 
 examples:
   subsnip download ~/Downloads/my_playlist.csv
   subsnip download my_playlist.csv ~/Music/player
   subsnip download https://open.spotify.com/album/4yP0hdKOZPNshxUOjY0cZj
+  subsnip download "https://soundcloud.com/lil_peep/feelz"
   subsnip check my_playlist.csv
   subsnip web             the same in your browser
 
 Run "subsnip download -h" for download options.
-Songs it can't match exactly go to FOLDER/failed.txt. Never a fake or a fan upload.
+Songs it can't match exactly go to FOLDER/failed.txt. Never a fake or a fan upload
+(SoundCloud links are the exception: you get exactly the track you linked).
 
 made by Dato Datukishvili (ddddaaaattttoooo)
 """
@@ -469,6 +632,8 @@ def clean_path(text):
 
 def csv_problem(path):
     """Why path can't be used as the playlist, or None if it's a valid Exportify CSV."""
+    if re.match(r"https?:/", path):
+        return "that isn't a song, album or playlist link from Spotify, YouTube Music or SoundCloud"
     if not os.path.isfile(path):
         return f"no such file: {path}"
     with open(path, encoding="utf-8-sig") as f:
@@ -480,15 +645,15 @@ def csv_problem(path):
 
 def ask_paths():
     """Interactive mode: ask for the playlist CSV first, then where the music should go."""
-    print("Paste a Spotify link (album, EP, single, or a playlist under 100 songs),")
+    print("Paste a link from Spotify (album, EP, single, or a playlist under 100 songs), YouTube Music or SoundCloud,")
     print("or your playlist file from exportify.net (opening it in your browser): click Export, then drag the .csv here.")
     open_folder("https://exportify.net")  # quietly: a browser started from here would print its logs into the prompt
     while True:
-        text = input("Spotify link or playlist CSV: ").strip()
-        if SPOTIFY.search(text):
+        text = input("Link or playlist CSV: ").strip()
+        if is_link(text):
             return text, clean_path(input("\nWhere should the music go? Folder (Enter for ~/Music/<album or playlist name>): ")) or None
         path = clean_path(text)
-        problem = csv_problem(path) if path else "please give a Spotify link or the .csv file"
+        problem = csv_problem(path) if path else "please give a link or the .csv file"
         if not problem:
             break
         print(f"  {problem}")
@@ -529,7 +694,7 @@ def main():
                        ("retag", "rewrite tags, cover and lyrics"),
                        ("clean", "move songs no longer in the playlist to FOLDER/removed")]:
         c = cmds[name] = sub.add_parser(name, help=text, description=text)
-        c.add_argument("csv", nargs="?", help="playlist CSV from exportify.net (asked for if left out)")
+        c.add_argument("csv", nargs="?", help="playlist CSV from exportify.net, or a link (asked for if left out)")
         c.add_argument("folder", nargs="?", help="music folder (default ~/Music/<csv name>)")
     sub.add_parser("web", help="open subsnip in your browser", description="open subsnip in your browser")
     d = cmds["download"]
@@ -556,14 +721,14 @@ def main():
         except (EOFError, KeyboardInterrupt):
             sys.exit("\ncancelled")
         print()
-    elif not SPOTIFY.search(a.csv) and (problem := csv_problem(a.csv)):
+    elif not is_link(a.csv) and (problem := csv_problem(a.csv)):
         sys.exit(f"subsnip: {problem}")
     for tool in [] if a.cmd == "status" else ["ffmpeg", "ffprobe"] + (["node"] if a.cmd == "download" else []):
         if not shutil.which(tool):
             sys.exit(f"subsnip: {tool} not found. Install it first (see README, Requirements)")
-    link = bool(SPOTIFY.search(a.csv))
+    link = is_link(a.csv)
     if link and a.cmd not in ("download", "status"):
-        sys.exit(f"subsnip: {a.cmd} needs the playlist CSV; Spotify links work with download and status")
+        sys.exit(f"subsnip: {a.cmd} needs the playlist CSV; links work with download and status")
     out = a.folder or (None if link else retag.default_dir(a.csv))
     if a.cmd == "clean":
         rows = [r for r in csv.DictReader(open(a.csv, encoding="utf-8-sig")) if all(retag.row_info(r))]
@@ -574,9 +739,11 @@ def main():
     if a.cmd not in ("download", "status"):
         return retag.run(a.csv, out, a.cmd == "check")
     if link:
-        print("Reading the songs from Spotify…", flush=True)
+        print("Reading the songs…", flush=True)
     try:
         stem, rows = load_rows(a.csv)
+    except RateLimited:
+        sys.exit("YouTube rate limit hit; wait an hour and try again")
     except (ValueError, urllib.error.URLError) as e:
         sys.exit(f"subsnip: {e}")
     out = out or os.path.expanduser(f"~/Music/{safe(stem)}")

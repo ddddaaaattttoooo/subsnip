@@ -5,7 +5,7 @@
 <h3 align="center"><i>Snip it. Keep it.</i></h3>
 
 <p align="center">
-Turns your Spotify playlist into real MP3s you can put on anything.
+Turns your Spotify, YouTube Music and SoundCloud playlists into real MP3s you can put on anything.
 </p>
 
 <p align="center">
@@ -38,7 +38,7 @@ Downloading 3 at a time. The first song can take a minute.
 ## Quick start
 
 1. Install FFmpeg and Node.js ([how](#installation)), then run `pip install subsnip`.
-2. Go to [exportify.net](https://exportify.net) and click **Export** next to your playlist. For an album, a song or a playlist under 100 songs you can skip this and just copy the Spotify link.
+2. Go to [exportify.net](https://exportify.net) and click **Export** next to your playlist. For an album, a song or a playlist under 100 songs you can skip this and just copy the Spotify link. YouTube Music and SoundCloud links work too.
 3. Run `subsnip`, or `subsnip web` if you prefer your browser.
 
 It asks for your playlist and where to put the music. You can drag both into the terminal, and you can pick your MP3 player as the folder. When it's done, it opens the folder for you.
@@ -48,6 +48,8 @@ If you like typing, it's one line:
 ```sh
 subsnip download ~/Downloads/my_playlist.csv D:\Music\car
 subsnip download https://open.spotify.com/album/...
+subsnip download "https://music.youtube.com/playlist?list=..."
+subsnip download https://soundcloud.com/lil_peep/feelz
 ```
 
 ## Installation
@@ -105,7 +107,7 @@ subsnip                               # asks for the playlist and the folder
 subsnip [operation] [CSV] [FOLDER]    # or give them directly
 ```
 
-`CSV` is your playlist exported with [Exportify](https://exportify.net), or a Spotify link (album, EP, single, song, or a playlist under 100 songs; `download` only). `FOLDER` defaults to `~/Music/<csv, album or playlist name>`.
+`CSV` is your playlist exported with [Exportify](https://exportify.net), or a link (`download` only): Spotify (album, EP, single, song, or a playlist under 100 songs), YouTube Music (song, album or playlist) or SoundCloud (song or set). The playlist has to be public. From YouTube Music you get the official recording, even if you link the music video. From SoundCloud you get exactly the track you linked; songs that only have a 30-second preview are skipped. `FOLDER` defaults to `~/Music/<csv, album or playlist name>`.
 
 | Command | What it does |
 |---|---|
@@ -200,7 +202,7 @@ Update with `pip install -U yt-dlp`, or point the `YTDLP_PATH` environment varia
 </details>
 
 <details>
-<summary><b>Why a CSV and not a link?</b></summary>
+<summary><b>Why a CSV and not a link for big Spotify playlists?</b></summary>
 
 A public playlist page only shows the first 100 songs, and reading playlists directly needs a developer key. Exportify gives the full list with ISRCs, genres and labels in one file.
 

@@ -10,7 +10,7 @@ KEY = {"value": secrets.token_urlsafe(16), "used": False}
 JOB = {"state": "idle"}
 PREVIEW = {}  # read playlists: id -> (name, rows), so the song picker, the download and "try again" use the same list
 QUEUE = []  # downloads waiting their turn: dicts of run_job arguments
-COVERS = {}  # Spotify track URI -> small cover URL
+COVERS = {}  # track URI -> small cover URL
 PORT = 47321  # fixed, so the browser keeps the theme, settings and history between runs (they're stored per address)
 LOCK = threading.Lock()
 
@@ -157,7 +157,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.wfile.write(data)
         if url.path == "/cover":  # small Spotify cover for the song list (an <img> can't send the token; it only redirects)
             uri = urllib.parse.parse_qs(url.query).get("uri", [""])[0]
-            if not subsnip.SPOTIFY.search(uri.replace("spotify:track:", "https://open.spotify.com/track/")):
+            if uri not in COVERS and not subsnip.SPOTIFY.search(uri.replace("spotify:track:", "https://open.spotify.com/track/")):
                 return self.send({"error": "bad uri"}, code=400)
             if uri not in COVERS:
                 tid = uri.split(":")[-1]
@@ -206,11 +206,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send({"error": "that folder isn't there anymore"})
         if self.path == "/api/preview":
             src = (body.get("link") or "").strip()
-            if src and not subsnip.SPOTIFY.search(src):
-                return self.send({"error": "that isn't a Spotify album, song or playlist link"})
+            if src and not subsnip.is_link(src):
+                return self.send({"error": "that isn't a song, album or playlist link from Spotify, YouTube Music or SoundCloud"})
             if not src:
                 if not body.get("csv"):
-                    return self.send({"error": "drop a playlist CSV or paste a Spotify link"})
+                    return self.send({"error": "drop a playlist CSV or paste a link"})
                 src = os.path.join(tempfile.mkdtemp(), subsnip.safe(body.get("csv_name") or "playlist.csv"))
                 with open(src, "w", encoding="utf-8") as f:
                     f.write(body["csv"])
@@ -218,6 +218,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.send({"error": problem.replace(src, body.get("csv_name") or "the file")})
             try:
                 name, rows = subsnip.load_rows(src)
+            except subsnip.RateLimited:
+                return self.send({"error": "YouTube rate limit hit; wait an hour and try again"})
             except Exception as e:
                 return self.send({"error": str(e)})
             if not rows:
@@ -233,6 +235,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             songs = []
             for r in rows:
                 title, artists = subsnip.retag.row_info(r)
+                if r.get("Cover"):
+                    COVERS[r["Track URI"]] = r["Cover"].replace("-original.", "-t200x200.")
                 sec = int(r["Duration (ms)"]) // 1000
                 have = os.path.exists(subsnip.dest_path(out, r)) or f"{artists[0]} - {title}" in skip
                 songs.append({"title": title, "artists": ", ".join(artists), "length": f"{sec // 60}:{sec % 60:02d}",
@@ -721,8 +725,8 @@ PAGE = r"""<!doctype html>
         <button type="button" class="btn" id="chooseFile">Choose file…</button>
       </div>
       <input type="file" id="file" accept=".csv,text/csv" hidden>
-      <input type="text" id="link" placeholder="Or paste a Spotify link" autocomplete="off" spellcheck="false" aria-describedby="linkHint">
-      <p class="hint" id="linkHint">Links work for albums, EPs, singles and playlists under 100 songs. For anything bigger, export the playlist at <a href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a> and drop the CSV here.</p>
+      <input type="text" id="link" placeholder="Or paste a Spotify, YouTube Music or SoundCloud link" autocomplete="off" spellcheck="false" aria-describedby="linkHint">
+      <p class="hint" id="linkHint">Songs, albums and public playlists. Spotify playlists over 100 songs need a file: export the playlist at <a href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a> and drop the CSV here.</p>
     </div>
 
     <label class="step" id="whereLabel">Where should the music go?</label>

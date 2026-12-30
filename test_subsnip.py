@@ -143,3 +143,87 @@ with tempfile.TemporaryDirectory() as d:
     exact.song = real
     assert failed == ["A - one  (error: boom)"] and "boom" in open(os.path.join(d, "failed.txt"), encoding="utf-8").read()
 print("ok names, failures")
+
+# YouTube Music and SoundCloud links
+Y, C = exact.YTMUSIC.search, exact.SOUNDCLOUD.search
+assert Y("https://music.youtube.com/watch?v=oIv_Y2RPQ_A&list=RDAMVM1").group(1) == "oIv_Y2RPQ_A"
+assert Y("https://music.youtube.com/playlist?list=OLAK5uy_x-1&si=q").group(2) == "OLAK5uy_x-1" and Y("music.youtube.com/browse/MPREb_XJuq").group(3)
+assert not Y("https://music.youtube.com/channel/UCabc") and not Y("https://music.youtube.com/")
+assert C("https://soundcloud.com/lil_peep/feelz?si=1") and C("https://m.soundcloud.com/a/sets/b") and C("https://on.soundcloud.com/AbC12") and C("soundcloud.com/a/b")
+for bad in ("https://soundcloud.com/lil_peep", "https://soundcloud.com/lil_peep/sets", "https://soundcloud.com/a/likes", "https://soundcloud.com/search?q=x",
+            "https://notsoundcloud.com/a/b", "https://soundcloud.com.evil.example/a/b", "my_playlist.csv"):
+    assert not exact.is_link(bad), bad
+sp = exact.split_title
+assert sp("Don Toliver - VOGUE (feat. Tame Impala) [Official Video]", "Don Toliver") == ("Don Toliver", "VOGUE (feat. Tame Impala)")
+assert sp("Lil Peep - feelz (lyrics)", "some fan") == ("Lil Peep", "feelz")
+assert sp("Nightmare - Remastered 2020", "Avenged Sevenfold") == ("Avenged Sevenfold", "Nightmare - Remastered 2020")
+assert sp("feelz", "Lil Peep - Topic") == ("Lil Peep", "feelz")
+assert exact.base("VOGUE (feat. Tame Impala)") == exact.base("VOGUE") != exact.base("VOGUE (Sped Up)") and exact.base("x ft. B") == "x"
+class YT:
+    def __init__(s, pages, hits=()): s.pages, s.hits, s.fetch, s.search = pages, hits, s, s
+    def extract_info(s, url, download=False):
+        return {"entries": [{"url": h, "title": "VOGUE"} for h in s.hits]} if "search?q=" in url else s.pages[url]
+song_ = lambda track, artist, **k: {"track": track, "artists": [artist], "channel": artist, "duration": 200, **k}
+V = "https://music.youtube.com/watch?v=aaaaaaaaaaa"
+r_ = exact.link_row(V, "VOGUE", ["Don Toliver"], "", 220)
+assert exact.find_linked(YT({V: song_("VOGUE", "Don Toliver")}), r_, "Don Toliver", "VOGUE")["track"] == "VOGUE"      # official: that exact one
+pages = {V: {"title": "video"}, "fan": song_("VOGUE", "Other"), "fast": song_("VOGUE (Sped Up)", "Don Toliver"), "ok": song_("VOGUE", "Don Toliver", album="A", release_year=2025)}
+hit = exact.find_linked(YT(pages, ["fan", "fast", "ok"]), r_, "Don Toliver", "VOGUE")
+assert hit is pages["ok"] and exact.find_linked(YT(pages, ["fan", "fast"]), r_, "Don Toliver", "VOGUE") is None       # video: only the official song
+tagged = exact.linked_tags(r_, hit)
+assert (tagged["Album Name"], tagged["Release Date"], tagged["Duration (ms)"]) == ("A", "2025", "200000") and r_["Album Name"] == ""
+SC = "https://soundcloud.com/a/b"
+assert exact.find_linked(YT({SC: {"title": "my remix"}}), exact.link_row(SC, "x", ["a"]), "a", "x")["title"] == "my remix"  # SoundCloud: as linked
+real_info = exact.link_info
+exact.link_info = lambda url, flat: {"title": "Album - HELLBOY", "entries": [{"id": "a8rr4GYCfG4", "title": "hellboy", "channel": "Lil Peep", "duration": 178},
+                                                                               {"id": "bbbbbbbbbbb", "title": "[Private video]"}]}
+name, rows = exact.load_rows("https://music.youtube.com/browse/MPREb_XJuq")
+assert name == "HELLBOY" and len(rows) == 1 and exact.dest_path("m", rows[0]) == os.path.join("m", "Lil Peep - hellboy.mp3")
+exact.link_info = real_info
+assert exact.base("x feat. B (Sped Up)") == exact.base("x (Sped Up)") != exact.base("x")
+assert sp("The Weeknd - Alive", "some fan") == ("The Weeknd", "Alive") and sp("X - Song", "some fan") == ("X", "Song")
+assert C("https://soundcloud.com/streamer/song") and C("https://soundcloud.com/searchlight/a") and not C("https://soundcloud.com/you/sets")
+# a refused link (403) gets one fresh try; a 30-second preview is never saved as the song
+got, waited = [], []
+class DL:
+    tmp = tempfile.mkdtemp()
+    def process_ie_result(s, i, download): raise exact.yt_dlp.utils.DownloadError("HTTP Error 403: Forbidden")
+    def extract_info(s, u, download=False): got.append(u); return {"webpage_url": u, "track": "t", "duration": 100}
+DL.fetch = DL.search = property(lambda s: s)
+keep = exact.worker_ytdl, exact.retag.length, exact.CANCEL.wait
+exact.worker_ytdl, exact.retag.length, exact.CANCEL.wait = DL, lambda p: 30, lambda s: waited.append(s)
+miss, line = exact.song(exact.link_row(V, "t", ["A"], "", 100), "d", "c", "A - t", "1/1", type("B", (), {"stage": lambda *a: None})())
+exact.worker_ytdl, exact.retag.length, exact.CANCEL.wait = keep
+assert miss and "preview" in line and len(got) == 2 and waited == [3]
+# a tampered playlist file can't make it open other addresses or local files
+T = exact.retag.trusted
+assert T("https://soundcloud.com/a/b", "soundcloud.com") and T("https://i1.sndcdn.com/x.jpg", "sndcdn.com")
+for bad in ("http://soundcloud.com/a/b", "file:///etc/passwd", "https://evil.com/soundcloud.com/a", "https://soundcloud.com@evil.com/a", "https://soundcloud.com.evil.com/a", "https://evilsoundcloud.com/a", "http://192.168.2.1/", ""):
+    assert not T(bad, "soundcloud.com"), bad
+class No:
+    def __getattr__(s, n): raise AssertionError("opened it")
+assert exact.find_linked(No(), {"Track URI": "http://127.0.0.1/soundcloud.com/a/b"}, "a", "b") is None
+assert exact.retag.linked_cover("file:///etc/passwd", "/nonexistent") is None
+# short SoundCloud links are followed, but only to SoundCloud
+class Resp:
+    def __init__(s, u): s.u = u
+    def __enter__(s): return s
+    def __exit__(s, *a): pass
+    def geturl(s): return s.u
+real_opener, seen, opened = exact.urllib.request.build_opener, [], []
+exact.link_info = lambda url, flat: seen.append(url) or (_ for _ in ()).throw(ValueError("stop"))
+class Opener:
+    def open(s, req, timeout): opened.append(req.full_url); return Resp("https://soundcloud.com/lil_peep/feelz?si=1")
+exact.urllib.request.build_opener = lambda h: Opener()
+for link in ("on.soundcloud.com/abc123", "https://soundcloud.com/a/b//on.evil.com/x"):
+    try: exact.soundcloud_rows(link)
+    except ValueError: pass
+exact.urllib.request.build_opener, exact.link_info = real_opener, real_info
+assert opened == ["https://on.soundcloud.com/abc123"], opened
+assert seen == ["https://soundcloud.com/lil_peep/feelz?si=1", "https://soundcloud.com/a/b//on.evil.com/x"], seen
+hop = lambda to: exact.OnlySoundCloud().redirect_request(exact.urllib.request.Request("https://on.soundcloud.com/a"), None, 302, "", {}, to)
+assert hop("https://soundcloud.com/a/b").full_url == "https://soundcloud.com/a/b"
+for to in ("http://127.0.0.1/", "https://evil.com/soundcloud.com/a/b"):
+    try: hop(to); raise SystemExit("followed " + to)
+    except ValueError: pass
+print("ok other links")
