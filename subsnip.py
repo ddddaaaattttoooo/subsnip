@@ -39,7 +39,8 @@ def stop_if_rate_limited(e):
 
 
 def safe(s):
-    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s).strip(" .")[:120]
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s).strip(" .")[:120]
+    return s.encode("utf-8", "replace")[:240].decode("utf-8", "ignore")  # a name may have 255 bytes; a Georgian letter takes 3
 
 
 def norm(s):

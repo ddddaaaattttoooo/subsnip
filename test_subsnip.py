@@ -142,6 +142,7 @@ with tempfile.TemporaryDirectory() as d:
     failed, _ = exact.download([row("one")], d, "x", 1)
     exact.song = real
     assert failed == ["A - one  (error: boom)"] and "boom" in open(os.path.join(d, "failed.txt"), encoding="utf-8").read()
+assert len(exact.safe("ა" * 130).encode()) <= 240 and exact.safe("a" * 130) == "a" * 120  # fits in 255 bytes
 print("ok names, failures")
 
 # YouTube Music and SoundCloud links
